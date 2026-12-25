@@ -33,13 +33,6 @@ const gdir = (a, b, w) => `https://www.google.com/maps/dir/?api=1&origin=${a.la}
 
 const RS = ['확인 전', '시키기', 'Claude 작업 중', '배포 대기', '보류', '반영됨'], RK = ['장소 추가', '장소 빼기', '시간·순서 변경', '숙소', '차량·이동', '쇼핑', '기타'];
 const reqs = () => D.req || [], rday = x => x.day === '' || x.day == null ? '전체 일정' : lab(days[+x.day]), rdate = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
-/* 고른 요청을 Claude에게 보낼 명령문으로 만든다 */
-const command = (L, tk) => `${S0()} 저장소의 여행 일정 요청을 처리해줘. CLAUDE.md에 적힌 순서대로 하고, 사이트에 바로 반영하지 말고 요청함에 배포 제안으로만 올려줘.
-
-${L.map((x, i) => `${i + 1}. [${x.id}] ${rday(x)}, ${x.kind}\n   요청: ${x.n.replace(/\n/g, '\n   ')}${x.why ? `\n   조건: ${x.why.replace(/\n/g, '\n   ')}` : ''}`).join('\n')}
-
-- 새 장소는 실제로 있는 곳인지, 위치와 영업시간, 휴무일을 검색해서 확인해줘.
-- 운전시간, 영업시간, 음주운전 검사를 통과하는 가장 좋은 날과 순서로 넣어줘. 안 되면 바꾸지 말고 이유와 대안을 알려줘.${tk ? `\n- TRIP_KEY: ${tk}` : ''}`;
 /* 제안을 지금 일정에 합쳤을 때 달라지는 점 */
 const propView = x => {
   let N; try { N = Store.apply(D, x.prop); } catch { return { html: '<p class="err">제안 내용을 읽을 수 없습니다.</p>', bad: 1 }; }
@@ -59,14 +52,14 @@ const V = {
   req() {
     const L = reqs(), of = s => L.filter(x => x.status === s), go = of('시키기'), only = !Store.token(), wait = of('배포 대기').filter(x => x.prop);
     const top = x => `<div class="rh"><b>${esc(x.kind)}, ${esc(rday(x))}</b><span class="sub">${esc(D.people[+x.who] ?? '')} ${esc(x.date || '')}</span></div><p class="rt">${esc(x.n)}</p>${x.why ? `<p class="sub rt">조건: ${esc(x.why)}</p>` : ''}${x.reply ? `<p class="rt"><b>Claude 답변</b> ${esc(x.reply)}</p>` : ''}`;
-    const row = x => `<div class="rq">${top(x)}<div class="bar">${['확인 전', '시키기', 'Claude 작업 중', '보류'].includes(x.status) ? btn('ask1', '내 Claude에게 시키기', x.id, 'ed') : ''}${x.status === '배포 대기' ? '' : stSel('req', x.id, x.status, RS.filter(s => s !== '배포 대기' && (s !== 'Claude 작업 중' || x.status === s)))}${ed('req', x.id)}${only ? btn('reqcopy', '친구에게 보낼 글로 복사', x.id, 'ed') : ''}</div></div>`;
-    const prop = x => { const p = propView(x), w = L.filter(y => y.with === x.id); return `<div class="rq pr">${top(x)}${w.map(y => `<p class="rt">함께 처리: ${esc(y.n)}</p>`).join('')}<div class="df">${p.html}</div>${p.bad ? '<p class="err">지금 일정과 합치면 시간이 맞지 않습니다. 배포하기 전에 다시 시키는 편이 좋습니다.</p>' : ''}<div class="bar">${btn('deploy', p.bad ? '그래도 배포하기' : '배포하기', x.id, p.bad ? '' : 'pri')}${btn('nodeploy', '배포 안 함', x.id)}${btn('ask1', '다시 시키기', x.id)}</div></div>`; };
-    return head('요청함', '적은 요청과 Claude가 만든 결과를 모읍니다. 배포하기를 눌러야 일정이 바뀝니다.', `<span>${btn('paste', '제안 코드 붙여넣기')} ${btn('reqadd', '요청 적기', '', 'pri')}</span>`) +
-      (only ? '<p class="warn">이 기기에는 편집 키가 없습니다. 적은 요청은 이 기기에만 남고, 배포하기를 눌러도 다른 사람에게는 반영되지 않습니다. 오른쪽 위 버튼에서 키를 넣으세요.</p>' : '') +
-      `<section><h2>배포할지 정할 것 ${wait.length}건</h2>${wait.map(prop).join('') || '<p class="sub">Claude가 작업을 마치면 바뀌는 내용이 여기에 올라옵니다.</p>'}</section>
+    const spots = x => (x.chk || []).map(c => `<p class="rt">${esc(c.n)}: ${link(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([c.ja, c.addr].filter(Boolean).join(' '))}`, '이름으로 보기')} ${link(`https://www.google.com/maps/search/?api=1&query=${+c.la},${+c.lo}`, '계산에 쓴 위치')} ${link(c.src, '출처')}${c.hours ? '' : ' <span class="err">영업시간 미확인</span>'}</p>`).join('') + (x.chk?.length ? '<p class="sub">배포하기 전에 두 지도의 위치가 같은지 확인하세요. 다르면 운전시간도 틀립니다.</p>' : '');
+    const row = x => `<div class="rq">${top(x)}<div class="bar">${['확인 전', '시키기', 'Claude 작업 중', '보류'].includes(x.status) ? btn('ask1', '내 Claude에게 시키기', x.id, 'ed') : ''}${x.status === '배포 대기' ? '' : stSel('req', x.id, x.status, RS.filter(s => s !== '배포 대기' && (s !== 'Claude 작업 중' || x.status === s)))}${x.status === 'Claude 작업 중' ? btn('answer', '답변 붙여넣기', x.id, 'pri') : ''}${ed('req', x.id)}${only ? btn('reqcopy', '요청만 글로 복사', x.id, 'ed') : ''}</div></div>`;
+    const prop = x => { const p = propView(x), w = L.filter(y => y.with === x.id); return `<div class="rq pr">${top(x)}${w.map(y => `<p class="rt">함께 처리: ${esc(y.n)}</p>`).join('')}<div class="df">${p.html}</div>${spots(x)}${p.bad ? '<p class="err">지금 일정과 합치면 시간이 맞지 않습니다. 배포하기 전에 다시 시키는 편이 좋습니다.</p>' : ''}${x.ck ? `<p class="rt"><b class="${x.ck.ok ? 'ok' : 'no2'}">${x.ck.ok ? '크로스체크 통과' : '크로스체크에서 문제 발견'}</b> ${esc(x.ck.reply)}</p>` : ''}<div class="bar">${only ? (x.ans ? btn('send', `${esc(D.people[0])}에게 보내기`, x.id, 'pri') : '') : btn(x.ck?.ok ? 'deploy' : 'check', x.ck?.ok ? (p.bad ? '시간이 안 맞아도 배포' : '최종 배포') : '배포하기', x.id, p.bad && x.ck?.ok ? '' : 'pri')}${only && !x.ans ? `<span class="sub">${esc(D.people[0])}이(가) 확인하고 있습니다.</span>` : btn('nodeploy', only ? '취소' : '배포 안 함', x.id) + btn('ask1', '다시 시키기', x.id)}</div></div>`; };
+    return head('요청함', '적은 요청과 Claude가 만든 결과를 모읍니다. ' + (only ? `결과를 ${esc(D.people[0])}에게 보내면 확인한 뒤 배포합니다.` : '배포하기를 누르면 내 Claude가 한 번 더 확인한 뒤 일정에 반영합니다.'), `<span>${btn('answer', only ? '답변 붙여넣기' : '받은 답변 넣기')} ${btn('reqadd', '요청 적기', '', 'pri')}</span>`) +
+      `<section><h2>${only ? '배포를 기다리는 결과' : '배포할지 정할 것'} ${wait.length}건</h2>${wait.map(prop).join('') || '<p class="sub">Claude의 답변을 붙여 넣으면 바뀌는 내용이 여기에 올라옵니다.</p>'}</section>
       <section><h2>확인할 요청 ${of('확인 전').length}건</h2>${of('확인 전').map(row).join('') || '<p class="sub">새 요청이 없습니다.</p>'}</section>
       <section><h2>시키기로 고른 요청 ${go.length}건</h2>${go.length ? `${go.map(row).join('')}<div class="bar">${btn('askall', `${go.length}건 한꺼번에 내 Claude에게 시키기`, '', 'pri')}</div>` : '<p class="sub">여러 건을 한 번에 시키려면 상태를 시키기로 바꾸세요.</p>'}</section>
-      ${of('Claude 작업 중').length ? `<section><h2>Claude 작업 중 ${of('Claude 작업 중').length}건</h2><p class="lead">끝나면 위의 배포할지 정할 것으로 자동으로 옮겨집니다.</p><p>${btn('chk', '지금 결과 확인', '', 'ed')}</p>${of('Claude 작업 중').map(row).join('')}</section>` : ''}
+      ${of('Claude 작업 중').length ? `<section><h2>답변을 기다리는 요청 ${of('Claude 작업 중').length}건</h2><p class="lead">Claude 채팅의 답변을 복사해 붙여 넣으세요.</p>${of('Claude 작업 중').map(row).join('')}</section>` : ''}
       ${['보류', '반영됨'].map(s => of(s).length ? `<details><summary>${s} ${of(s).length}건</summary>${of(s).map(row).join('')}</details>` : '').join('')}`;
   },
   move() {
@@ -146,7 +139,7 @@ const F = {
   hotel: () => [['n', '이름*', 'text', 'full'], ['ja', '일본어 이름', 'text', 'full'], ['yen', '1박 요금 2인(엔)*', 'num'], ['park', '주차 1박(엔)', 'num'], ['meal', '식사', 'sel', [[0, '없음'], [1, '아침'], [2, '저녁·아침']]], ['type', '종류', 'sel', [['biz', '호텔'], ['ryokan', '료칸 (저녁 포함)']]], ['la', '위도*', 'num'], ['lo', '경도*', 'num'], ['note', '메모', 'area'], ['url', '예약 링크', 'url']]
 };
 const today = () => { const d = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10); return days.some(x => x.date === d) ? d : ''; };
-const listForm = (k, id, title, blank = {}) => { const o = id ? by(D[k], id) : blank;  form(id ? title + ' 고치기' : title + ' 추가', F[k](), o, r => edit(D => { if (k === 'req') try { localStorage.setItem('trip-who', r.who); } catch { } id ? Object.assign(by(D[k], id), r) : (D[k] ||= []).push({ id: uid(k[0]), done: 0, ...blank, ...r }); }), id && (() => edit(D => rm(D, k, id), '지웠습니다.'))); };
+const listForm = (k, id, title, blank = {}) => { const o = id ? by(D[k], id) : blank;  form(id ? title + ' 고치기' : title + ' 추가', F[k](), o, r => edit(D => { id ? Object.assign(by(D[k], id), r) : (D[k] ||= []).push({ id: uid(k[0]), done: 0, ...blank, ...r }); }), id && (() => edit(D => rm(D, k, id), '지웠습니다.'))); };
 const hotelForm = (sid, id) => { const s = by(D.stays, sid), o = id ? by(s.opts, id) : { type: 'biz', park: 0, meal: 0, la: Resolve.hotel(D, sid).la, lo: Resolve.hotel(D, sid).lo };
   form(id ? '숙소 고치기' : `${s.label} 후보 추가`, F.hotel(), o, r => { if (!(r.la > 32.6 && r.la < 34.45 && r.lo > 131.9 && r.lo < 134.9)) return toast('시코쿠 안의 위도·경도가 필요합니다. 저장하지 않았습니다.'); r.meal = +r.meal; edit(D => { const s = by(D.stays, sid); id ? Object.assign(by(s.opts, id), r) : s.opts.push({ id: uid('h'), ...r }); }); }, id && s.opts.length > 1 && (() => edit(D => { const s = by(D.stays, sid); rm(s, 'opts', id); if (s.sel === id) s.sel = (s.opts.find(o => o.type !== 'ryokan') || s.opts[0]).id; }, '지웠습니다.'))); };
 const stopForm = (i, s) => {
@@ -156,33 +149,66 @@ const stopForm = (i, s) => {
 const rm2 = (D, i, id) => D.plan[i] = D.plan[i].filter(x => x.id !== id);
 const stopSet = (i, id, r) => edit(D => { const v = Resolve.plan(D); v[i] = v[i].map(s => s.id === id ? { ...s, ...r } : s); D.plan = Resolve.back(D, v); });
 const two = f => b => { const [x, y] = b.dataset.id.split('|'); f(x, y); };
-const whoami = () => { try { return localStorage.getItem('trip-who') || '0'; } catch { return '0'; } };
-const takeProp = (D, o) => { D.req ||= []; const ids = o.ids?.length ? o.ids : [o.id]; ids.forEach((id, i) => { let x = by(D.req, id); if (!x) D.req.push(x = { id, who: whoami(), kind: String(o.kind || '기타'), day: '', date: rdate(), n: String(o.n || 'Claude 제안') }); delete x.done; x.status = '배포 대기'; if (i) x.with = ids[0]; else { delete x.with; x.prop = o.prop; x.reply = String(o.reply || ''); x.pv = o.at || 0; } }); };
-/* 이 기기의 Claude를 명령이 채워진 상태로 연다. 보내기는 사람이 누른다. */
-let asking = [];
-const askClaude = async L => {
-  asking = L.map(x => x.id); if (Store.token() && dirty()) publish();
-  let kk = false; try { kk = localStorage.getItem('trip-sendkey') === '1'; } catch { }
-  const c = command(L, kk ? await Store.exportKey(key) : ''), q = encodeURIComponent(c), rp = S0(), phone = matchMedia('(pointer:coarse)').matches;
-  const a = (u, t, d, ok = 1) => ok ? `<a class="go" data-go href="${esc(u)}" ${u.startsWith('https') ? 'target="_blank" rel="noopener noreferrer"' : ''}><b>${t}</b><span class="sub">${d}</span></a>` : '';
-  dlg.innerHTML = `<form method="dialog"><h2>내 Claude에게 시키기</h2><p class="sub">명령이 채워진 채로 열립니다. 보내기만 누르세요. 끝나면 이 화면으로 돌아와 요청함에서 배포할지 정합니다.</p>
-  ${a(`https://claude.ai/code/new?repo=${rp}&q=${q}`, phone ? 'Claude 앱 열기' : '웹에서 열기', phone ? '앱이 없으면 브라우저로 열립니다' : 'claude.ai/code에서 새 작업')}${phone ? '' : a(`claude://code/new?q=${q}`, 'PC의 Claude 앱', '저장소를 받아 둔 폴더를 고르세요') + a(`claude-cli://open?repo=${rp}&q=${q}`, 'PC의 터미널 Claude Code', '그 폴더에서 한 번이라도 쓴 적이 있어야 열립니다', c.length < 4800)}
-  <label class="kk"><input type="checkbox" id="kk" ${kk ? 'checked' : ''}><span>잠금 열쇠도 함께 보내기<span class="sub">켜면 Claude가 사이트 비밀번호를 묻지 않습니다. 열쇠는 내 Claude 대화에 남습니다.</span></span></label>
-  <details ${phone ? '' : 'open'}><summary>명령 내용</summary><textarea id="cmd" readonly aria-label="명령 내용">${esc(c)}</textarea></details><div class="bar"><button type="button" data-a="fno">닫기</button><button type="button" data-a="cmdcopy">명령 복사</button></div></form>`;
-  $('kk').onchange = e => { try { localStorage.setItem('trip-sendkey', e.target.checked ? '1' : '0'); } catch { } askClaude(L); };
+/* 배포를 맡은 사람만 편집 키를 가진다. 키가 없는 기기는 두 번째 사람으로 본다. */
+const whoami = () => Store.token() ? '0' : '1';
+const takeProp = (D, o) => { D.req ||= []; const ids = o.ids?.length ? o.ids : [o.id]; ids.forEach((id, i) => { let x = by(D.req, id); const a = (o.ask || []).find(y => y.id === id); if (!x) D.req.push(x = { id, who: whoami(), kind: String(o.kind || '기타'), day: '', date: rdate(), n: String(o.n || 'Claude 제안') }); if (a) Object.assign(x, a); delete x.done; x.status = '배포 대기'; if (i) x.with = ids[0]; else { delete x.with; delete x.chk; if (o.prop) x.prop = o.prop; else { delete x.prop; x.status = '보류'; x.done = 1; } if (o.chk?.length) x.chk = o.chk; if (o.ans) x.ans = o.ans; if (o.ck) x.ck = o.ck; else delete x.ck; x.reply = String(o.reply || ''); x.pv = o.at || 0; } }); };
+/* Claude 채팅을 명령이 채워진 상태로 연다. 자동 채움이 안 되는 기기를 위해 명령을 함께 복사한다. */
+let asking = null;
+const askClaude = L => openChat('내 Claude에게 시키기', '', Chat.command(L), L.map(x => x.id));
+const openChat = (title, lead, c, ids, check = '') => {
+  asking = { ids, check }; const q = encodeURIComponent(c), fit = q.length < 12000, phone = matchMedia('(pointer:coarse)').matches;
+  const a = (u, t, d) => `<a class="go" data-go href="${esc(u)}" ${u.startsWith('https') ? 'target="_blank" rel="noopener noreferrer"' : ''}><b>${t}</b><span class="sub">${d}</span></a>`;
+  dlg.innerHTML = `<form method="dialog"><h2>${title}</h2>${lead}<p class="sub">Claude 채팅이 열리고 명령은 자동으로 복사됩니다. 입력칸이 비어 있으면 붙여 넣고 보내세요. 무료 플랜도 됩니다.</p>
+  ${a('https://claude.ai/new' + (fit ? '?q=' + q : ''), 'Claude 채팅 열기', phone ? '앱이나 브라우저로 열립니다' : '브라우저에서 새 채팅')}${phone ? '' : a('claude://claude.ai/new' + (c.length < 13000 ? '?q=' + q : ''), 'PC의 Claude 앱', '앱이 설치되어 있어야 열립니다')}
+  <details><summary>명령 내용</summary><textarea id="cmd" readonly aria-label="명령 내용">${esc(c)}</textarea></details><div class="bar">${check ? btn('deploy', '확인 없이 배포', check, 'del').replace('<button', '<button type="button"') : ''}<button type="button" data-a="fno">닫기</button><button type="button" data-a="cmdcopy">명령만 복사</button></div></form>`;
   if (!dlg.open) dlg.showModal();
 };
-const sent = () => setTimeout(() => { const ids = asking; asking = []; dlg.close(); if (ids.length) edit(D => D.req.filter(x => ids.includes(x.id)).forEach(x => { x.status = 'Claude 작업 중'; x.done = 0; delete x.prop; delete x.with; })); }, 400);
+/* 채팅에서 돌아오면 바로 답변을 넣을 수 있게 이 창을 띄워 둔다 */
+const answerForm = ids => {
+  dlg.innerHTML = `<form method="dialog"><h2>Claude 답변 붙여넣기</h2><p class="sub">답변을 통째로 복사해도 됩니다. 사이트가 동선과 영업시간을 계산해 배포 대기로 올립니다.</p><label for="ans">Claude 답변</label><textarea id="ans" rows="6"></textarea><label for="af">또는 받은 파일<input id="af" type="file" accept=".md,.txt,.json,text/plain,text/markdown"></label><p class="err" id="fe" role="alert"></p>
+  <div class="bar"><button type="button" data-a="fno">나중에</button>${navigator.clipboard?.readText ? '<button type="button" data-a="clip">복사한 답변 가져오기</button>' : ''}<button class="pri">확인하기</button></div></form>`;
+  $('af').onchange = async e => { const f = e.target.files[0]; if (f && f.size < 1e6) $('ans').value = await f.text(); };
+  onDel = null; onOk = async () => {
+    const t = $('ans').value, fail = m => { $('fe').textContent = m; }; let o = Store.uncode(t);
+    if (!o) {
+      const j = Chat.parse(t); if (!j) return fail('답변에서 json 부분을 찾지 못했습니다. Claude가 질문을 했다면 먼저 답하고, 마지막 답변을 다시 복사하세요.');
+      const own = (Array.isArray(j.ids) ? j.ids : []).filter(id => by(reqs(), id)); 
+      const ask = Chat.ask(j), to = ids.length ? ids : ask.length ? ask.map(a => a.id) : own.length ? own : [uid('r')];
+      try {
+        if (!busy) await poll(true);
+        if (j.check) { // 크로스체크 답변
+          const x = by(reqs(), to[0]), ck = { ok: j.check === 'no' ? 0 : 1, reply: String(j.reply || '').slice(0, 600) }; if (!x?.prop) return fail('크로스체크할 제안을 찾지 못했습니다. 요청함에서 배포하기를 다시 눌러 주세요.');
+          if (!['ok', 'fix', 'no'].includes(j.check)) return fail('확인 결과(check)가 ok, fix, no 중 하나가 아닙니다. Claude에게 다시 답해 달라고 하세요.');
+          if (j.check !== 'fix') { dlg.close(); edit(D => { by(D.req, x.id).ck = ck; }, ck.ok ? '크로스체크를 통과했습니다. 최종 배포를 누르면 반영됩니다.' : '문제가 발견됐습니다. 내용을 확인하세요.'); location.hash = '#req'; return; }
+          if (!j.ops?.length) return fail('고친 변경안이 답변에 없습니다. Claude에게 ops를 채워 달라고 하세요.');
+          o = Chat.build(j, [x.id, ...reqs().filter(y => y.with === x.id).map(y => y.id)]); if (!o.prop) return fail('고친 변경안이 지금 일정과 같습니다.'); o.ck = ck;
+        } else if (!Array.isArray(j.ops)) return fail('답변에 변경 내용이 없습니다.'); else { o = Chat.build(j, to); o.ask = ask; if (by(reqs(), to[0])?.done && ask.length) return fail('이미 처리한 제안입니다.'); }
+      } catch (e) { if (typeof e !== 'string') console.error(e); return fail(typeof e === 'string' ? e : '답변 형식이 맞지 않습니다. Claude에게 형식대로 다시 답해 달라고 하세요.'); }
+    }
+    dlg.close(); edit(D => takeProp(D, o), o.prop ? '배포할지 정할 것에 올렸습니다.' : 'Claude가 바꿀 내용이 없다고 답했습니다. 보류에 답변을 남겼습니다.'); location.hash = '#req'; if (!Store.token() && o.prop) toast(`배포를 기다리는 결과에 넣었습니다. ${D.people[0]}에게 보내세요.`);
+  };
+  if (!dlg.open) dlg.showModal();
+};
+const sent = () => {
+  const k = asking; if (!k) return; asking = null; copyText($('cmd').value, '명령을 복사했습니다. 입력칸이 비어 있으면 붙여 넣으세요.');
+  setTimeout(() => { if (!k.check) edit(D => D.req.filter(x => k.ids.includes(x.id)).forEach(x => { x.status = 'Claude 작업 중'; x.done = 0; ['prop', 'with', 'chk', 'ans', 'ck'].forEach(f => delete x[f]); })); if (Store.token() && dirty()) publish(); answerForm(k.ids); }, 400);
+};
 dlg.addEventListener('click', e => { if (e.target.closest('[data-go]')) sent(); });
+try { localStorage.removeItem('trip-sendkey'); } catch { }
 const copyText = (t, m) => (navigator.clipboard?.writeText(t) ?? Promise.reject()).then(() => toast(m), () => { const c = $('cmd'); if (c) { c.focus(); c.select(); } toast('자동 복사가 막혀 있습니다. 글을 길게 눌러 복사해 주세요.'); });
 Object.assign(act, {
   req: b => listForm('req', b.dataset.id, '요청'), reqadd: b => listForm('req', '', '요청', { who: whoami(), kind: RK[0], day: b.dataset.id ?? '', status: '확인 전', date: rdate() }),
   ask1: b => askClaude([by(reqs(), b.dataset.id)]), askall: () => askClaude(reqs().filter(x => x.status === '시키기')),
-  chk: async () => { toast('확인하고 있습니다.'); await poll(true); if (working()) toast('아직 올라온 결과가 없습니다.'); },
-  cmdcopy: () => { copyText($('cmd').value, 'Claude에게 시킬 명령을 복사했습니다.'); sent(); },
-  deploy: b => { const id = b.dataset.id; edit(D => { const x = by(D.req, id), N = Store.apply(D, x.prop); Store.keys.forEach(k => D[k] = N[k]); D.req.filter(y => y.id === id || y.with === id).forEach(y => { y.status = '반영됨'; y.done = 1; delete y.prop; }); }, Store.token() ? '배포했습니다. 몇 초 뒤 모두에게 반영됩니다.' : '이 기기에만 반영했습니다. 편집 키가 필요합니다.'); if (Store.token()) publish(); },
-  nodeploy: b => { const id = b.dataset.id; edit(D => D.req.filter(y => y.id === id || y.with === id).forEach(y => { y.status = '보류'; y.done = 1; delete y.prop; }), '배포하지 않고 보류로 옮겼습니다.'); },
-  paste: () => form('제안 코드 붙여넣기', [['c', 'Claude가 준 TRIP1.로 시작하는 코드*', 'area']], {}, r => { const o = Store.uncode(r.c); if (!o) return toast('코드를 읽을 수 없습니다. 처음부터 끝까지 복사했는지 확인하세요.'); edit(D => takeProp(D, o), '요청함에 배포 제안을 넣었습니다.'); }),
+  cmdcopy: () => sent(), answer: b => { const x = by(reqs(), b.dataset.id); answerForm(x ? [x.id] : []); },
+  clip: () => navigator.clipboard.readText().then(t => { $('ans').value = t; }, () => { $('fe').textContent = '가져오기가 막혀 있습니다. 위 칸을 길게 눌러 붙여 넣으세요.'; }),
+  check: b => { const x = by(reqs(), b.dataset.id); openChat('배포 전 크로스체크', '<p>내 Claude가 장소와 영업시간, 일정을 처음부터 다시 확인합니다. 답변을 붙여 넣으면 최종 배포할 수 있습니다.</p>', Chat.checkCommand(x), [x.id], x.id); },
+  send: async b => {
+    const x = by(reqs(), b.dataset.id), t = Chat.file(x, reqs()), nm = `trip-${x.id}`;
+    for (const [e, m] of [['md', 'text/markdown'], ['txt', 'text/plain']]) { const f = new File([t], `${nm}.${e}`, { type: m }); if (navigator.canShare?.({ files: [f] })) try { return await navigator.share({ files: [f], title: '여행 일정 제안' }); } catch (er) { if (er.name === 'AbortError') return; } }
+    const u = URL.createObjectURL(new Blob([t], { type: 'text/markdown' })), a = document.createElement('a'); a.href = u; a.download = nm + '.md'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); toast('파일로 저장했습니다. 메신저로 보내세요.');
+  },
+  deploy: b => { if (!Store.token()) return; if (dlg.open) dlg.close(); const id = b.dataset.id; edit(D => { const x = by(D.req, id), N = Store.apply(D, x.prop); Store.keys.forEach(k => D[k] = N[k]); D.req.filter(y => y.id === id || y.with === id).forEach(y => { y.status = '반영됨'; y.done = 1; delete y.prop; delete y.ans; }); }, '배포했습니다. 몇 초 뒤 모두에게 반영됩니다.'); publish(); },
+  nodeploy: b => { const id = b.dataset.id; edit(D => D.req.filter(y => y.id === id || y.with === id).forEach(y => { y.status = '보류'; y.done = 1; delete y.prop; delete y.ans; }), '배포하지 않고 보류로 옮겼습니다.'); },
   reqcopy: b => { const x = by(reqs(), b.dataset.id); copyText(`[여행 일정 요청] ${rday(x)}, ${x.kind}\n${x.n}${x.why ? '\n조건: ' + x.why : ''}`, '복사했습니다. 메신저에 붙여 넣으세요.'); },
   exp: b => listForm('exp', b.dataset.id, '지출'), expadd: () => listForm('exp', '', '지출', { cur: 'yen', payer: '0', share: 'both', cat: '식비', date: today() }),
   book: b => listForm('book', b.dataset.id, '예약'), bookadd: () => listForm('book', '', '예약', { status: '미예약' }),

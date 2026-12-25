@@ -43,13 +43,12 @@ const publish = async () => {
 const refresh = () => { if (!$('dlg').open && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) hooks.render(); };
 const working = () => (D?.req || []).some(x => x.status === 'Claude 작업 중');
 let last = 0; const poll = async back => {
-  if (!key || busy || document.hidden || Date.now() - last < (back === true ? 0 : working() ? (Store.token() ? 25000 : 60000) : 90000)) return; last = Date.now(); busy = true;
+  if (!key || busy || document.hidden || Date.now() - last < (back === true ? 0 : 90000)) return; last = Date.now(); busy = true;
   try { const p = await Store.pull(); if (p.sha && p.sha !== sha) { const j = JSON.stringify(D); await absorb(p); keep(); if (JSON.stringify(D) !== j) { undo = []; refresh(); toast('다른 사람이 바꾼 내용을 반영했습니다.'); } } } catch { } 
-  if (working()) try { const L = (await Store.proposals(key)).filter(o => !((D.req || []).find(x => x.id === o.id)?.pv >= o.at)); if (L.length) { edit(D => L.forEach(o => takeProp(D, o))); toast('Claude가 만든 결과가 요청함에 올라왔습니다.'); } } catch { }
+  if (working() && Store.token()) try { const L = (await Store.proposals(key)).filter(o => !((D.req || []).find(x => x.id === o.id)?.pv >= o.at)); if (L.length) { edit(D => L.forEach(o => takeProp(D, o))); toast('Claude가 만든 결과가 요청함에 올라왔습니다.'); } } catch { }
   busy = false; if (!/^모두/.test(state)) status(); if (dirty()) save();
 };
-// Claude에게 시키고 돌아오면 바로 결과를 찾는다
-document.addEventListener('visibilitychange', () => poll(working() && Date.now() - last > 5000)); setInterval(poll, 30000);
+document.addEventListener('visibilitychange', poll); setInterval(poll, 120000);
 
 /* ---------- 잠금 ---------- */
 const enter = async (k, p) => {
@@ -98,18 +97,18 @@ const act = {
   undo: doUndo, fno: () => dlg.close(), fdel: () => { const f = onDel; dlg.close(); f?.(); },
   settings() {
     const has = !!Store.token(); if (has && dirty() && !/확인 필요/.test(state)) { publish(); }
-    dlg.innerHTML = `<form method="dialog"><h2>저장 설정</h2><p>${has ? '이 기기에 편집 키가 있습니다. 바꾸면 몇 초 뒤 모두에게 저장됩니다.' : '지금 바꾼 내용은 이 기기에만 남습니다. 편집 키를 한 번 넣으면 링크를 가진 모두에게 저장됩니다.'}</p>
+    dlg.innerHTML = `<form method="dialog"><h2>저장 설정</h2><p>${has ? '이 기기에 편집 키가 있습니다. 바꾸면 몇 초 뒤 모두에게 저장됩니다.' : '지금 바꾼 내용은 이 기기에만 남습니다. 편집 키는 배포를 맡은 사람의 기기에만 넣습니다.'}</p>
     <div class="ff" style="margin-top:12px"><label class="full">편집 키<input id="tk" type="password" autocomplete="off" placeholder="github_pat_"></label></div><p class="err" id="fe" role="alert"></p>
-    <details ${has ? '' : 'open'}><summary>편집 키 만드는 법 (저장소 주인이 한 번만)</summary><ol><li>${link('https://github.com/settings/personal-access-tokens/new', 'GitHub 토큰 만들기')}를 엽니다.</li><li>Expiration은 여행이 끝난 뒤 날짜로 고릅니다.</li><li>Repository access에서 Only select repositories를 고르고 ${esc(S0())}만 선택합니다.</li><li>Permissions에서 Contents를 Read and write로 바꾸고 만듭니다.</li><li>나온 키를 위 칸에 붙여 넣습니다. 친구에게는 메신저로 따로 보냅니다.</li></ol></details>
+    <details ${has ? '' : 'open'}><summary>편집 키 만드는 법 (저장소 주인이 한 번만)</summary><ol><li>${link('https://github.com/settings/personal-access-tokens/new', 'GitHub 토큰 만들기')}를 엽니다.</li><li>Expiration은 여행이 끝난 뒤 날짜로 고릅니다.</li><li>Repository access에서 Only select repositories를 고르고 ${esc(S0())}만 선택합니다.</li><li>Permissions에서 Contents를 Read and write로 바꾸고 만듭니다.</li><li>나온 키를 위 칸에 붙여 넣습니다. 키를 가진 사람은 누구나 배포할 수 있으니 다른 사람에게 주지 마세요.</li></ol></details>
     <div class="bar">${has ? '<button type="button" class="del" data-a="tkdel">이 기기에서 키 지우기</button><button type="button" data-a="pub">지금 저장</button>' : ''}<button type="button" data-a="fno">닫기</button><button class="pri">키 저장</button></div></form>`;
     onOk = async () => {
       const t = $('tk').value.trim(), e = $('fe'); if (!t) return e.textContent = '편집 키를 붙여 넣어 주세요.'; e.textContent = '확인하는 중입니다.';
       let ok = false; try { ok = await Store.check(t); } catch { return e.textContent = 'GitHub에 연결하지 못했습니다.'; }
       if (!ok) return e.textContent = '이 키로는 저장할 수 없습니다. 저장소 선택과 Contents 권한을 확인하세요.';
-      Store.setToken(t); dlg.close(); toast('편집 키를 저장했습니다.'); publish();
+      Store.setToken(t); dlg.close(); toast('편집 키를 저장했습니다.'); publish(); hooks.render();
     }; dlg.showModal();
   },
-  tkdel() { Store.setToken(''); clearTimeout(timer); dlg.close(); status(); }, pub() { dlg.close(); publish(); }
+  tkdel() { Store.setToken(''); clearTimeout(timer); dlg.close(); status(); hooks.render(); }, pub() { dlg.close(); publish(); }
 };
 const S0 = () => Store.repo.owner + '/' + Store.repo.name;
 document.addEventListener('click', e => {
