@@ -71,40 +71,11 @@ ${has('숙소') ? '숙소: ' + D.stays.map(s => `${s.id}=${s.label}`).join(', ')
     const prop = Store.diff(D, N), reply = [str(o.reply, 600), ...out].filter(Boolean).join('\n');
     return { id: ids[0], ids, kind: '기타', n: 'Claude 답변', reply, prop: Object.keys(prop.m).length ? prop : null, chk, ans: { reply: str(o.reply, 600), ops: o.ops.slice(0, 20) }, at: Date.now() };
   };
-  const J = '{"op":"add","day":"1/22","n":"","ja":"","addr":"","la":33.5,"lo":133.5,"k":"food|shrine|sight|culture|shop","d":60,"open":"11:00","close":"14:30","off":["월"],"yen":0,"menu":"","note":"","src":""}';
-  /* 배포 전에 다른 Claude가 다시 확인하게 하는 명령. 바뀌는 날의 계산 결과와 새 장소의 근거를 보낸다. */
-  S.checkCommand = x => {
-    const N = Store.apply(D, x.prop), nd = Resolve.days(N), np = Resolve.plan(N), old = new Set(plan.flat().map(s => s.id)), add = [], T = [];
-    nd.forEach((d, i) => {
-      const b = Engine.sim(d, np[i]), f = q => q.rows.map(y => y.s.id + y.s.n + Math.round(y.st) + Math.round(y.en)).join(); if (f(b) === f(sims[i])) return;
-      T.push(`${lab(d)} ${d.area}, 운전 ${dur(b.drive)}, ${hm(b.end)} 끝\n` + b.rows.map(y => `  ${hm(y.st)}~${hm(y.en)} ${y.s.n}`).join('\n') + b.bad.map(y => `\n  문제: ${np[i].find(s => s.id === y.id)?.n || ''} ${y.m}`).join(''));
-      b.rows.forEach(y => { const s = y.s, c = (x.chk || []).find(c => c.n === s.n); if (!old.has(s.id)) add.push(`- ${s.n} / ${s.ja} / ${c?.addr || '주소 없음'} / 좌표 ${s.la},${s.lo} / 영업 ${s.open != null ? hm(s.open) : '모름'}~${s.close != null ? hm(s.close) : '모름'} / 휴무 ${(s.off || []).map(w => WK[w]).join('') || '없음 또는 모름'} / 방문 ${lab(d)} ${hm(y.st)}~${hm(y.en)}${s.note ? ` / ${s.note}` : ''}${c?.src ? ` / 출처 ${c.src}` : ''}`); });
-    });
-    const o = Object.keys(x.prop.m).filter(k => k !== 'plan');
-    return `일본 시코쿠 렌터카 여행(2027년 1월, 2명)에 넣을 변경안을 최종 배포 전에 크로스체크해줘. 다른 Claude가 만든 결과이니 그대로 믿지 말고 웹 검색으로 새로 확인해.
-
-요청: ${x.n}${x.why ? ` (조건: ${x.why})` : ''}
-먼저 나온 답: ${x.reply || '없음'}
-
-새로 넣는 곳
-${add.join('\n') || '없음'}
-
-바뀌는 날의 일정 (이동시간은 사이트가 도로망으로 계산)
-${T.join('\n') || '시간 변화 없음'}
-${o.includes('stays') ? (x.chk || []).map(c => `숙소 후보: ${c.n} / ${c.ja} / 좌표 ${c.la},${c.lo}`).join('\n') + '\n' : ''}
-확인할 것
-- 장소가 실제로 있고 지금 영업하는지, 좌표가 주소와 맞는지
-- 방문하는 날짜와 요일, 시각에 열려 있는지, 주차할 수 있는지
-- 요청 내용과 맞는지, 시간 배분에 무리가 없는지
-
-마지막에 json 코드 블록 하나로 답해. check는 문제없으면 "ok", 값을 고치면 되면 "fix", 넣지 말아야 하면 "no". 확인하지 못한 것은 reply에 적어. fix일 때만 ops에 고친 변경안 전체를 넣어.
-{"ids":${JSON.stringify([x.id])},"check":"ok|fix|no","reply":"확인한 내용과 남은 문제 두세 문장","ops":[${J}]}`;
-  };
-  /* 편집 키가 없는 사람이 보낼 파일. 받는 쪽 사이트가 최신 일정으로 다시 계산한다. */
+  /* 제안 원본 마크다운. 배포할 때 이 내용과 실제 변경이 같은지 대조한다. */
   S.file = (x, all) => {
     const L = [x, ...all.filter(y => y.with === x.id)], t = document.createElement('div'); t.innerHTML = propView(x).html.replace(/<\/(p|li)>/g, '\n').replace(/<li>/g, '- ');
     const ask = L.map(({ id, who, kind, day, date, n, why }) => ({ id, who, kind, day, date, n, why }));
-    return `# 여행 일정 제안\n\n보낸 사람: ${D.people[+x.who] ?? ''}\n${L.map(y => `요청: ${y.kind}, ${y.n}`).join('\n')}\n\n## Claude 답변\n${x.reply}\n\n## 바뀌는 일정\n${t.textContent.trim()}\n\n사이트 요청함의 "받은 답변 넣기"에 이 파일을 넣으세요.\n\n\`\`\`json\n${JSON.stringify({ ids: L.map(y => y.id), ask, ...x.ans })}\n\`\`\`\n`;
+    return `# 여행 일정 제안\n\n보낸 사람: ${D.people[+x.who] ?? ''}\n${L.map(y => `요청: ${y.kind}, ${y.n}`).join('\n')}\n\n## Claude 답변\n${x.reply}\n\n## 바뀌는 일정\n${t.textContent.trim()}\n\n\`\`\`json\n${JSON.stringify({ ids: L.map(y => y.id), ask, ...x.ans })}\n\`\`\`\n`;
   };
   /* 받은 파일에 든 요청 정보를 검사해서 읽는다 */
   S.ask = o => (Array.isArray(o.ask) ? o.ask : []).slice(0, 20).filter(a => /^[\w-]{1,40}$/.test(a?.id)).map(a => ({ id: a.id, who: a.who === '1' ? '1' : '0', kind: RK.includes(a.kind) ? a.kind : '기타', day: days[+a.day] && a.day !== '' ? +a.day : '', date: /^\d{4}-\d\d-\d\d$/.test(a.date) ? a.date : rdate(), n: str(a.n, 1000), why: str(a.why, 1000) }));

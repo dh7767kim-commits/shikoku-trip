@@ -140,10 +140,10 @@ const MODE = { car: '차로', walk: '도보', taxi: '택시', bus: '버스' };
     }
     return out;
   };
-  const rowsHtml = () => { results = search(); return results.map((r, i) => `<button class="r" data-res="${i}">${esc(r.n)}<small>${esc([KIND[r.k], r.loc, r.note, r.ja !== r.n && r.ja].filter(Boolean).join(', '))}</small></button>`).join('') || `<p class="sub">목록에 없습니다. 내 Claude에게 시키거나 지도에서 직접 찍어 주세요.</p>`; };
+  const rowsHtml = () => { results = search(); return results.map((r, i) => `<button class="r" data-res="${i}">${esc(r.n)}<small>${esc([KIND[r.k], r.loc, r.note, r.ja !== r.n && r.ja].filter(Boolean).join(', '))}</small></button>`).join('') || `<p class="sub">목록에 없습니다. Claude 채팅에 시키거나 지도에서 직접 찍어 주세요.</p>`; };
   const addView = () => `<div class="head"><h2>어디를 더 가고 싶으세요?</h2><p class="sub">이름, 구글 지도의 긴 주소, 좌표로 찾습니다. 말로 적어서 Claude에게 시켜도 됩니다.</p></div>
     <label for="q">장소 이름</label><input id="q" type="search" autocomplete="off" value="${esc(q)}" placeholder="예: 소용돌이, 善通寺">
-    <div class="bar"><button data-a="pick" aria-pressed="${picking}">${picking ? '지도를 눌러 주세요' : '지도에서 찍기'}</button><button data-a="askplace">내 Claude에게 시키기</button><button data-a="close">닫기</button></div>
+    <div class="bar"><button data-a="pick" aria-pressed="${picking}">${picking ? '지도를 눌러 주세요' : '지도에서 찍기'}</button><button data-a="askplace">Claude 채팅에 시키기</button><button data-a="close">닫기</button></div>
     <p id="msg" class="err" role="status"></p><h3 id="rt">${q ? '찾은 곳' : '추천 후보'}</h3><div id="res">${rowsHtml()}</div>`;
   const tm = v => v == null ? '' : hm(v);
   const draftView = () => `<div class="head"><h2>${esc(draft.n)}</h2><p class="sub">${esc([draft.ja !== draft.n && draft.ja, draft.note].filter(Boolean).join('. '))}</p></div>

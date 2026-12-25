@@ -138,3 +138,4 @@ dialog ol{list-style:decimal;padding-left:20px;margin:8px 0;font-size:15px}
 .df{background:var(--soft);border-radius:8px;padding:10px 14px;margin:8px 0;font-size:15px}.df ul{margin:4px 0 8px;padding-left:20px}
 .kk{display:flex;gap:10px;align-items:flex-start;margin:14px 0 4px;font-size:16px;color:var(--ink)}.kk input{flex:none;width:22px;height:22px;margin:2px 0}.kk .sub{display:block}
 .go{border:2px solid var(--acc)}
+.md{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;background:var(--soft);border-radius:8px;padding:10px 14px;max-height:50vh;overflow:auto}

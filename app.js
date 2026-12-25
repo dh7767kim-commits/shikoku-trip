@@ -25,7 +25,7 @@ const keep = () => { const d = clone(D), b = clone(base); return localBusy = loc
 const status = () => !dirty() ? setState('최신 상태') : Store.token() ? setState('저장 대기 중') : setState('이 기기에만 저장됨', true);
 const save = () => { keep(); status(); if (Store.token() && dirty()) { clearTimeout(timer); timer = setTimeout(publish, 4000); } };
 const absorb = async p => { // 다른 사람이 올린 내용을 합친다
-  const t = await Store.open(p.box, key); D = Store.fold(base, D, t); base = t; sha = p.sha; calc();
+  const t = await Store.open(p.box, key); D = clone(Store.fold(base, D, t)); base = t; sha = p.sha; calc();
 };
 const publish = async () => {
   if (busy) { clearTimeout(timer); timer = setTimeout(publish, 2000); return; }
@@ -45,17 +45,34 @@ const working = () => (D?.req || []).some(x => x.status === 'Claude 작업 중')
 let last = 0; const poll = async back => {
   if (!key || busy || document.hidden || Date.now() - last < (back === true ? 0 : 90000)) return; last = Date.now(); busy = true;
   try { const p = await Store.pull(); if (p.sha && p.sha !== sha) { const j = JSON.stringify(D); await absorb(p); keep(); if (JSON.stringify(D) !== j) { undo = []; refresh(); toast('다른 사람이 바꾼 내용을 반영했습니다.'); } } } catch { } 
-  if (working() && Store.token()) try { const L = (await Store.proposals(key)).filter(o => !((D.req || []).find(x => x.id === o.id)?.pv >= o.at)); if (L.length) { edit(D => L.forEach(o => takeProp(D, o))); toast('Claude가 만든 결과가 요청함에 올라왔습니다.'); } } catch { }
+  fresh();
+  let V = [];
+  if (Store.token() && (working() || (D.req || []).some(x => x.prop))) try { const A = await Store.proposals(key); V = A.filter(o => o.verdict); const L = A.filter(o => o.prop && !((D.req || []).find(x => x.id === o.id)?.pv >= o.at)); if (L.length) { edit(D => L.forEach(o => takeProp(D, o))); toast('Claude가 만든 결과가 요청함에 올라왔습니다.'); } } catch { }
   busy = false; if (!/^모두/.test(state)) status(); if (dirty()) save();
+  V.forEach(verdict); await inbox();
 };
-document.addEventListener('visibilitychange', poll); setInterval(poll, 120000);
+/* 배포를 맡은 기기가 요청 상자의 제안을 가져와 최신 일정으로 다시 계산한다. 저장이 끝난 것만 상자에서 치운다. */
+/* 새 버전이 올라오면 옛 화면을 새로고침한다. 입력 중이거나 저장 전이면 기다린다. */
+const VER = document.currentScript?.src.split('v=')[1];
+const fresh = async () => { try { const v = (await (await fetch('index.html', { cache: 'no-store' })).text()).match(/pages\.js\?v=(\w+)/)?.[1]; if (v && VER && v !== VER && sessionStorage.getItem('trip-ver') !== v && !$('dlg').open && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName) && !(Store.token() && dirty())) { await localBusy; sessionStorage.setItem('trip-ver', v); location.reload(); } } catch { } };
+let taking = false; const inbox = async () => {
+  if (taking || !Store.token() || !D?.rk) return; taking = true;
+  try {
+    const L = await Store.inbox(D.rk, key); let n = 0;
+    for (const o of L) if (takeMd(o)) n++;
+    if (n) { toast(`요청함에 새 제안 ${n}건이 올라왔습니다.`); await publish(); }
+    if (!dirty()) for (const o of L) await Store.done(D.rk, o.num);
+  } catch (e) { console.error(e); } taking = false;
+};
+let checking = 0; setInterval(() => checking && Date.now() - checking < 18e5 && Date.now() - last > 25000 && poll(true), 10000); // Claude Code가 확인하는 동안은 자주 본다
+document.addEventListener('visibilitychange', () => poll(checking && Date.now() - last > 5000 || undefined)); setInterval(poll, 120000);
 
 /* ---------- 잠금 ---------- */
 const enter = async (k, p) => {
   const t = await Store.open(p.box, k); key = k; salt = p.box.salt; base = t; sha = p.sha; D = clone(t); last = Date.now();
-  try { const l = JSON.parse(localStorage.getItem('trip-local')); if (l?.salt === salt) { const o = await Store.open(l, k); D = Store.fold(o.b, o.d, t); } } catch { }
+  try { const l = JSON.parse(localStorage.getItem('trip-local')); if (l?.salt === salt) { const o = await Store.open(l, k); D = clone(Store.fold(o.b, o.d, t)); } } catch { }
   try { sessionStorage.setItem('trip-key', JSON.stringify({ salt, k: await Store.exportKey(k) })); } catch { }
-  $('gate').remove(); $('app').hidden = false; calc(); status(); hooks.start(); if (p.badToken) setState('편집 키 확인 필요', true); else if (dirty()) save();
+  $('gate').remove(); $('app').hidden = false; calc(); status(); hooks.start(); if (p.badToken) setState('편집 키 확인 필요', true); else if (dirty()) save(); inbox();
 };
 let first = Store.pull(); first.catch(() => { });
 $('gf').onsubmit = async e => {
@@ -100,9 +117,18 @@ const act = {
     dlg.innerHTML = `<form method="dialog"><h2>저장 설정</h2><p>${has ? '이 기기에 편집 키가 있습니다. 바꾸면 몇 초 뒤 모두에게 저장됩니다.' : '지금 바꾼 내용은 이 기기에만 남습니다. 편집 키는 배포를 맡은 사람의 기기에만 넣습니다.'}</p>
     <div class="ff" style="margin-top:12px"><label class="full">편집 키<input id="tk" type="password" autocomplete="off" placeholder="github_pat_"></label></div><p class="err" id="fe" role="alert"></p>
     <details ${has ? '' : 'open'}><summary>편집 키 만드는 법 (저장소 주인이 한 번만)</summary><ol><li>${link('https://github.com/settings/personal-access-tokens/new', 'GitHub 토큰 만들기')}를 엽니다.</li><li>Expiration은 여행이 끝난 뒤 날짜로 고릅니다.</li><li>Repository access에서 Only select repositories를 고르고 ${esc(S0())}만 선택합니다.</li><li>Permissions에서 Contents를 Read and write로 바꾸고 만듭니다.</li><li>나온 키를 위 칸에 붙여 넣습니다. 키를 가진 사람은 누구나 배포할 수 있으니 다른 사람에게 주지 마세요.</li></ol></details>
+    ${has ? `<h3 style="margin-top:18px">요청 키 ${D.rk ? '(등록됨)' : '(아직 없음)'}</h3><p class="sub">${esc(D.people[1])}이(가) 결과를 요청함에 바로 올리는 데 씁니다. 배포는 할 수 없는 키입니다. 한 번 등록하면 따로 전달하지 않아도 됩니다.</p><div class="ff"><label class="full">요청 키<input id="rk" type="password" autocomplete="off" placeholder="github_pat_"></label></div>
+    <details><summary>요청 키 만드는 법</summary><ol><li>${link('https://github.com/settings/personal-access-tokens/new', 'GitHub 토큰 만들기')}를 엽니다.</li><li>Expiration은 여행이 끝난 뒤 날짜로 고릅니다.</li><li>Only select repositories에서 ${esc(S0())}만 선택합니다.</li><li>Permissions에서 Issues만 Read and write로 바꿉니다. Contents는 넣지 마세요.</li><li>나온 키를 위 칸에 붙여 넣고 키 저장을 누릅니다.</li></ol></details>` : ''}
     <div class="bar">${has ? '<button type="button" class="del" data-a="tkdel">이 기기에서 키 지우기</button><button type="button" data-a="pub">지금 저장</button>' : ''}<button type="button" data-a="fno">닫기</button><button class="pri">키 저장</button></div></form>`;
     onOk = async () => {
-      const t = $('tk').value.trim(), e = $('fe'); if (!t) return e.textContent = '편집 키를 붙여 넣어 주세요.'; e.textContent = '확인하는 중입니다.';
+      const t = $('tk').value.trim(), e = $('fe'), k = $('rk')?.value.trim();
+      if (k) {
+        e.textContent = '요청 키를 확인하는 중입니다.'; let v; try { v = await Store.checkRk(k); } catch { return e.textContent = 'GitHub에 연결하지 못했습니다.'; }
+        if (v === 'wide') return e.textContent = '이 키는 배포까지 할 수 있어 등록하지 않았습니다. Issues 권한만 있는 키를 새로 만드세요.';
+        if (v !== 'ok') return e.textContent = '이 키로는 요청을 올릴 수 없습니다. 저장소 선택과 Issues 권한을 확인하세요.';
+        edit(D => D.rk = k); undo = []; if (!t) { dlg.close(); toast('요청 키를 등록했습니다.'); return publish(); }
+      }
+      if (!t) return e.textContent = '편집 키를 붙여 넣어 주세요.'; e.textContent = '확인하는 중입니다.';
       let ok = false; try { ok = await Store.check(t); } catch { return e.textContent = 'GitHub에 연결하지 못했습니다.'; }
       if (!ok) return e.textContent = '이 키로는 저장할 수 없습니다. 저장소 선택과 Contents 권한을 확인하세요.';
       Store.setToken(t); dlg.close(); toast('편집 키를 저장했습니다.'); publish(); hooks.render();
