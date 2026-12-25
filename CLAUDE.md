@@ -25,7 +25,7 @@ GitHub Pages 정적 사이트. `main`이 화면 코드, `data` 브랜치의 `tri
 6. 배포했는지, 무엇을 확인했는지 짧게 답한다. PR은 만들지 않는다.
 
 ## 데이터 형식
-- `plan[날짜순서]`는 그날 들르는 순서다. 장소: `id, n(한국어), ja, la, lo, k(food|shrine|sight|culture|shop), d(분), note, menu, yen(2인)`. 선택: `at`(이 시각 이후 시작), `by`(늦어도 도착), `open`, `close`, `off`(쉬는 요일, 0=일), `drink`(술자리면 1), `st`.
+- `plan[날짜순서]`는 그날 들르는 순서다. 장소: `id, n(한국어), ja, la, lo, k(food|shrine|sight|culture|shop), d(분), note, menu, yen(2인)`. 선택: `at`(이 시각 이후 시작), `by`(늦어도 도착), `open`, `close`, `off`(쉬는 요일, 0=일), `drink`(술자리면 1), `st`. `nt`는 일정에 추가된 시각이며 배포나 저장 때 자동으로 붙으니 직접 적지 않는다.
 - 시각은 0시부터의 분이다. 예: 09:30은 570.
 - `slot`은 숙소 체크인, `swap`은 고른 숙소나 렌터카에 따라 바뀌는 항목이다. `stays[].sel`, `car.sel`로 고른다.
 - 여행 내용은 공개 코드에 적지 않는다.

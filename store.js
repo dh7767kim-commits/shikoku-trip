@@ -53,6 +53,8 @@
   /* 제안: 바뀐 묶음만 기준(b)과 결과(m)로 담는다. 배포를 누를 때 그 시점의 데이터와 합친다. */
   const KEYS = S.keys = ['days', 'plan', 'stays', 'wish', 'pack', 'book', 'shop', 'info', 'car', 'extra', 'ryokan'];
   S.diff = (b, m) => { const p = { b: {}, m: {} }; KEYS.forEach(k => { if (!eq(b[k], m[k])) { p.b[k] = b[k]; p.m[k] = m[k]; } }); return p; };
+  /* 일정에 처음 들어온 장소에 추가 시각(nt)을 남긴다. 다른 날로 옮긴 것은 새 장소로 보지 않는다 */
+  S.mark = (old, D, t) => { const had = new Set((old.plan || []).flat().map(s => s.id)); D.plan = D.plan.map(p => p.map(s => had.has(s.id) || s.nt !== undefined ? s : { ...s, nt: t })); return D; };
   S.apply = (D, p) => { const ks = Object.keys(p.m).filter(k => KEYS.includes(k)), pick = o => Object.fromEntries(ks.map(k => [k, o[k]])); return { ...D, ...S.fold(pick(p.b), pick(p.m), pick(D)) }; };
   const enc = o => b64(te.encode(JSON.stringify(o)));
   S.code = o => 'TRIP1.' + enc(o);

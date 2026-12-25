@@ -69,7 +69,7 @@ const settle = async (A, ok) => {
       const x = pick(d, id); if ((x.pv ?? null) !== rv.pv) throw '확인하는 사이에 제안이 바뀌었습니다. review부터 다시 하세요.';
       if (!ok) { x.ck = { ok: 0, reply, at: now }; return d; }
       const c = compare(d, x); if (c.P.length || c.bad.length) throw '원본과 다르거나 시간이 맞지 않아 배포하지 않았습니다.\n' + [...c.P, ...c.bad].join('\n');
-      const N = c.N; N.req.filter(y => y.id === id || y.with === id).forEach(y => { y.status = '반영됨'; y.done = 1; ['prop', 'ans', 'md'].forEach(k => delete y[k]); }); N.req.find(y => y.id === id).ck = { ok: 1, reply, at: now }; return N;
+      const N = c.N; N.req.filter(y => y.id === id || y.with === id).forEach(y => { y.status = '반영됨'; y.done = 1; ['prop', 'ans', 'md'].forEach(k => delete y[k]); }); N.req.find(y => y.id === id).ck = { ok: 1, reply, at: now }; return S.mark(d, N, now);
     });
     console.log(ok ? '배포했습니다. 사이트를 새로고침하면 보입니다.' : '배포하지 않고 요청함에 이유를 남겼습니다.');
   } catch (e) { if (!e.push) throw e; if (!await side({ id, pv: rv.pv ?? undefined, at: now, verdict: { ok: ok ? 1 : 0, reply } }, '확인 결과를')) throw e; }

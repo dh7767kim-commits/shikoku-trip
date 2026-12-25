@@ -97,7 +97,9 @@ const MODE = { car: '차로', walk: '도보', taxi: '택시', bus: '버스' };
   $('go').onclick = () => { if (tick) return stop(); const t = $('time'); if (+t.value >= +t.max) t.value = 0; $('go').textContent = '멈춤'; tick = setInterval(() => { t.value = +t.value + (sel < 0 ? 8 : 2); showAt(+t.value); if (+t.value >= +t.max) stop(); }, 60); };
 
   /* ---------- 일정 보기 ---------- */
-  const tabs = () => { $('days').innerHTML = `<button data-day="-1" aria-pressed="${sel < 0}">전체<small>${days.length - 1}박 ${days.length}일</small></button>` + days.map((d, i) => `<button data-day="${i}" style="--c:${COL[i]}" aria-pressed="${sel === i}">${lab(d)}<small>${esc(d.area)}</small></button>`).join(''); };
+  const tabs = () => { $('days').innerHTML = `<button data-day="-1" aria-pressed="${sel < 0}">전체<small>${days.length - 1}박 ${days.length}일</small></button>` + days.map((d, i) => `<button data-day="${i}" style="--c:${COL[i]}" aria-pressed="${sel === i}">${lab(d)}<small>${esc(d.area)}</small>${plan[i].some(isNew) ? NEW : ''}</button>`).join(''); };
+  const isNew = s => s.nt && Date.now() - s.nt < 7 * 864e5, NEW = '<span class="new">NEW</span>';
+  const when = t => { const d = new Date(t + 9 * 36e5).toISOString(); return `${+d.slice(5, 7)}/${+d.slice(8, 10)} ${d.slice(11, 16)} 추가`; };
   const addBtn = '<button id="add" class="pri" data-a="add">가고 싶은 곳 추가하고 자동 배치하기</button>';
   const overview = () => {
     const X = m => (Math.max(360, Math.min(1380, m)) - 360) / 10.2, tk = sims.reduce((a, s) => a + s.km, 0), th = sims.reduce((a, s) => a + s.drive, 0);
@@ -105,7 +107,7 @@ const MODE = { car: '차로', walk: '도보', taxi: '택시', bus: '버스' };
     return addBtn + `<div class="head"><h2>${lab(days[0])}부터 ${lab(days[days.length - 1])}까지</h2><p class="sub">총 ${Math.round(tk).toLocaleString()}km, 운전 ${dur(th)}. 식비와 입장료 2인 약 ¥${yen.toLocaleString()}</p></div>
     <div class="axis"><span>6시</span><span>10시</span><span>14시</span><span>18시</span><span>23시</span></div>` + days.map((d, i) => {
       let pe = d.start; const b = sims[i].rows.map(r => { const o = (r.leg.mode === 'car' ? `<i class="d" style="left:${X(pe)}%;width:${X(r.arr) - X(pe)}%"></i>` : '') + `<i style="left:${X(r.st)}%;width:calc(${X(r.en) - X(r.st)}% - 1px)"></i>`; pe = r.en; return o; }).join('') + (sims[i].last.mode === 'car' ? `<i class="d" style="left:${X(pe)}%;width:${X(sims[i].end) - X(pe)}%"></i>` : '');
-      return `<button class="g" data-day="${i}" style="--c:${COL[i]}"><b>${lab(d)} ${esc(d.t)}<span>${Math.round(sims[i].km)}km</span></b><div class="track" aria-hidden="true">${b}</div><div class="sub">${plan[i].filter(s => !['stay', 'move'].includes(s.k)).map(s => esc(s.n)).join(' → ')}${i < 9 ? `<br>숙박: ${esc(d.to.n)}` : ''}</div>${sims[i].ok ? '' : '<span class="err">시간이 맞지 않는 곳이 있습니다</span>'}</button>`;
+      return `<button class="g" data-day="${i}" style="--c:${COL[i]}"><b>${lab(d)} ${esc(d.t)}<span>${Math.round(sims[i].km)}km</span></b><div class="track" aria-hidden="true">${b}</div><div class="sub">${plan[i].filter(s => !['stay', 'move'].includes(s.k)).map(s => esc(s.n) + (isNew(s) ? NEW : '')).join(' → ')}${i < 9 ? `<br>숙박: ${esc(d.to.n)}` : ''}</div>${sims[i].ok ? '' : '<span class="err">시간이 맞지 않는 곳이 있습니다</span>'}</button>`;
     }).join('') + `<p class="sub" style="margin-top:12px">진한 막대는 머무는 시간, 얇은 막대는 운전입니다.</p><div class="bar"><button data-a="copy">표로 복사</button><button data-a="undo" ${undo.length ? '' : 'disabled'}>되돌리기</button></div>
     <p class="sub">운전시간은 실제 도로망에 평균속도를 적용한 추정치입니다. 주차 5분과 90분마다 휴식 10분을 더했습니다. 눈길에서는 더 걸립니다.</p>`;
   };
@@ -116,7 +118,7 @@ const MODE = { car: '차로', walk: '도보', taxi: '택시', bus: '버스' };
     return addBtn + `<div class="head" style="--c:${COL[sel]}"><h2>${esc(d.t)}</h2><p class="sub">${lab(d)}. ${Math.round(sm.km)}km, 운전 ${dur(sm.drive)}${sel < 9 ? `. 숙박 ${esc(d.to.n)}` : ''}</p></div>
     ${sm.bad.filter(b => b.id === '_end').map(b => `<p class="warn">${esc(b.m)}</p>`).join('')}<ol style="--c:${COL[sel]}">` + sm.rows.map((r, j) => {
       const s = r.s, bad = sm.bad.filter(b => b.id === s.id), h = legTxt(r.leg, prev, s); prev = s;
-      return h + `<li><button class="stop" id="s-${esc(s.id)}" data-stop="${esc(s.id)}" aria-expanded="${open === s.id}"><time>${hm(r.st)}<small>${hm(r.en)}</small></time><span class="no">${j + 1}</span><span><strong>${esc(s.n)}</strong>${s.st ? `<span class="tag">${esc(s.st)}</span>` : ''}${s.user ? '<span class="tag u">추가함</span>' : ''}<br><span class="sub">${esc([s.menu, s.note].filter(Boolean).join('. ') || KIND[s.k])}</span>${r.cut >= 10 ? `<br><span class="err">닫는 시각 때문에 ${dur(r.cut)} 짧아짐</span>` : ''}${bad.map(b => `<br><span class="err">${esc(b.m)}</span>`).join('')}</span></button>${open === s.id ? editor(s, j) : ''}</li>`;
+      return h + `<li><button class="stop" id="s-${esc(s.id)}" data-stop="${esc(s.id)}" aria-expanded="${open === s.id}"><time>${hm(r.st)}<small>${hm(r.en)}</small></time><span class="no">${j + 1}</span><span><strong>${esc(s.n)}</strong>${isNew(s) ? NEW : ''}${s.st ? `<span class="tag">${esc(s.st)}</span>` : ''}${s.nt ? `<span class="tag u">${when(s.nt)}</span>` : s.user ? '<span class="tag u">추가함</span>' : ''}<br><span class="sub">${esc([s.menu, s.note].filter(Boolean).join('. ') || KIND[s.k])}</span>${r.cut >= 10 ? `<br><span class="err">닫는 시각 때문에 ${dur(r.cut)} 짧아짐</span>` : ''}${bad.map(b => `<br><span class="err">${esc(b.m)}</span>`).join('')}</span></button>${open === s.id ? editor(s, j) : ''}</li>`;
     }).join('') + legTxt(sm.last, prev, d.to) + (sm.last.mode !== 'stay' ? `<li class="stop"><time>${hm(sm.end)}</time><span class="no">★</span><strong>${esc(d.to.n)}</strong></li>` : '') + `</ol><div class="bar"><button data-a="order">이날 순서 최적화</button><button data-a="reqadd" data-id="${sel}">이날 수정 요청</button><button data-a="undo" ${undo.length ? '' : 'disabled'}>되돌리기</button></div>`;
   };
   const editor = (s, j) => `<div class="edit"><p class="sub">${esc(s.ja || '')}${s.yen ? `, 2인 약 ¥${s.yen.toLocaleString()}` : ''}</p><label>머무는 시간(분)<input id="dur" type="number" min="5" max="600" step="5" value="${s.d}"></label>
@@ -204,7 +206,7 @@ const MODE = { car: '차로', walk: '도보', taxi: '택시', bus: '버스' };
     order() { const o = E.order(days[sel], plan[sel]); if (o === plan[sel] || o.every((s, i) => s === plan[sel][i])) return toast('이미 가장 좋은 순서입니다.'); const a = sims[sel].drive; commit(() => plan[sel] = o); toast(`순서를 바꿨습니다. 운전 ${dur(a)}에서 ${dur(sims[sel].drive)}(으)로 바뀝니다.`, true); },
     up: () => shift(-1), down: () => shift(1),
     del() { const s = plan[sel].find(x => x.id === open); commit(() => { plan[sel] = plan[sel].filter(x => x !== s); open = null; }, `${s.n}을(를) 뺐습니다.`); },
-    move() { const s = plan[sel].find(x => x.id === open), i = sel; commit(() => { plan[i] = plan[i].filter(x => x !== s); open = null; }); choose({ ...s, user: s.user }); toast(`${s.n}을(를) 뺐습니다. 새 자리를 골라 주세요.`, true); },
+    move() { const s = plan[sel].find(x => x.id === open), i = sel; commit(() => { plan[i] = plan[i].filter(x => x !== s); open = null; }); choose({ ...s, user: s.user, nt: s.nt || 0 }); toast(`${s.n}을(를) 뺐습니다. 새 자리를 골라 주세요.`, true); },
     sinfo() { const s = plan[sel].find(x => x.id === open); stopForm(sel, s); }
   });
   const shift = v => { const i = plan[sel].findIndex(x => x.id === open), j = i + v; if (j < 0 || j >= plan[sel].length) return; commit(() => { const p = plan[sel] = [...plan[sel]];[p[i], p[j]] = [p[j], p[i]]; }); };
