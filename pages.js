@@ -50,7 +50,7 @@ const propView = x => {
 };
 const V = {
   req() {
-    const L = reqs(), of = s => L.filter(x => x.status === s), go = of('시키기'), only = !Store.token(), wait = of('배포 대기').filter(x => x.prop);
+    const L = reqs(), of = s => L.filter(x => x.status === s), go = of('시키기'), only = !boss(), wait = of('배포 대기').filter(x => x.prop);
     const top = x => `<div class="rh"><b>${esc(x.kind)}, ${esc(rday(x))}</b><span class="sub">${esc(D.people[+x.who] ?? '')} ${esc(x.date || '')}</span></div><p class="rt">${esc(x.n)}</p>${x.why ? `<p class="sub rt">조건: ${esc(x.why)}</p>` : ''}${x.reply ? `<p class="rt"><b>Claude 답변</b> ${esc(x.reply)}</p>` : ''}`;
     const spots = x => (x.chk || []).map(c => `<p class="rt">${esc(c.n)}: ${link(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([c.ja, c.addr].filter(Boolean).join(' '))}`, '이름으로 보기')} ${link(`https://www.google.com/maps/search/?api=1&query=${+c.la},${+c.lo}`, '계산에 쓴 위치')} ${link(c.src, '출처')}${c.hours ? '' : ' <span class="err">영업시간 미확인</span>'}</p>`).join('') + (x.chk?.length ? '<p class="sub">배포하기 전에 두 지도의 위치가 같은지 확인하세요. 다르면 운전시간도 틀립니다.</p>' : '');
     const row = x => `<div class="rq">${top(x)}<div class="bar">${['확인 전', '시키기', 'Claude 작업 중', '보류'].includes(x.status) ? btn('ask1', 'Claude 채팅에 시키기', x.id, 'ed') : ''}${x.status === '배포 대기' ? '' : stSel('req', x.id, x.status, RS.filter(s => s !== '배포 대기' && (s !== 'Claude 작업 중' || x.status === s)))}${x.status === 'Claude 작업 중' ? btn('answer', '답변 붙여넣기', x.id, 'pri') : ''}${ed('req', x.id)}${only ? btn('reqcopy', '요청만 글로 복사', x.id, 'ed') : ''}</div></div>`;
@@ -149,12 +149,10 @@ const stopForm = (i, s) => {
 const rm2 = (D, i, id) => D.plan[i] = D.plan[i].filter(x => x.id !== id);
 const stopSet = (i, id, r) => edit(D => { const v = Resolve.plan(D); v[i] = v[i].map(s => s.id === id ? { ...s, ...r } : s); D.plan = Resolve.back(D, v); });
 const two = f => b => { const [x, y] = b.dataset.id.split('|'); f(x, y); };
-/* 배포를 맡은 사람만 편집 키를 가진다. 키가 없는 기기는 두 번째 사람으로 본다. */
-const whoami = () => Store.token() ? '0' : '1';
 const takeProp = (D, o) => { D.req ||= []; const ids = o.ids?.length ? o.ids : [o.id]; ids.forEach((id, i) => { let x = by(D.req, id); const a = (o.ask || []).find(y => y.id === id); if (!x) D.req.push(x = { id, who: whoami(), kind: String(o.kind || '기타'), day: '', date: rdate(), n: String(o.n || 'Claude 제안') }); if (a) Object.assign(x, a); delete x.done; x.status = '배포 대기'; if (i) x.with = ids[0]; else { delete x.with; delete x.chk; if (o.prop) x.prop = o.prop; else { delete x.prop; x.status = '보류'; x.done = 1; } if (o.chk?.length) x.chk = o.chk; if (o.ans) x.ans = o.ans; delete x.ck; delete x.sent; x.md = o.md || (o.prop && o.ans ? Chat.file(x, D.req) : ''); x.reply = String(o.reply || ''); x.pv = o.at || 0; } }); };
 /* 요청 상자에서 온 마크다운을 배포 대기로 만든다. 이미 받은 것은 넘어간다. */
 const takeMd = o => {
-  const j = Chat.parse(o.md); if (!j) return false; const ask = Chat.ask(j).map(a => ({ ...a, who: '1' })); if (!ask.length) return false; const x = by(reqs(), ask[0].id); if (x && (x.pv || 0) >= o.at) return false;
+  const j = Chat.parse(o.md); if (!j) return false; const ask = Chat.ask(j); if (!ask.length) return false; const x = by(reqs(), ask[0].id); if (x && (x.pv || 0) >= o.at) return false;
   let p; try { p = Chat.build(j, ask.map(a => a.id)); } catch (e) { p = { id: ask[0].id, ids: ask.map(a => a.id), reply: `${j.reply || ''}\n지금 일정에 넣지 못했습니다. ${typeof e === 'string' ? e : '형식이 맞지 않습니다.'}`, prop: null, at: Date.now() }; }
   p.ask = ask; p.md = o.md; edit(D => takeProp(D, p)); return true;
 };
@@ -225,10 +223,10 @@ Object.assign(act, {
     for (const [e, m] of [['md', 'text/markdown'], ['txt', 'text/plain']]) { const f = new File([t], `${nm}.${e}`, { type: m }); if (navigator.canShare?.({ files: [f] })) try { return await navigator.share({ files: [f], title: '여행 일정 제안' }); } catch (er) { if (er.name === 'AbortError') return; } }
     const u = URL.createObjectURL(new Blob([t], { type: 'text/markdown' })), a = document.createElement('a'); a.href = u; a.download = nm + '.md'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); toast('파일로 저장했습니다. 메신저로 보내세요.');
   },
-  deploy: b => { if (!Store.token()) return; if (dlg.open) dlg.close(); const id = b.dataset.id; edit(D => { const x = by(D.req, id), N = Store.apply(D, x.prop); Store.keys.forEach(k => D[k] = N[k]); D.req.filter(y => y.id === id || y.with === id).forEach(y => { y.status = '반영됨'; y.done = 1; delete y.prop; delete y.ans; delete y.md; }); }, '배포했습니다. 몇 초 뒤 모두에게 반영됩니다.'); publish(); },
+  deploy: b => { if (!boss()) return; if (dlg.open) dlg.close(); const id = b.dataset.id; edit(D => { const x = by(D.req, id), N = Store.apply(D, x.prop); Store.keys.forEach(k => D[k] = N[k]); D.req.filter(y => y.id === id || y.with === id).forEach(y => { y.status = '반영됨'; y.done = 1; delete y.prop; delete y.ans; delete y.md; }); }, '배포했습니다. 몇 초 뒤 모두에게 반영됩니다.'); publish(); },
   nodeploy: b => { const id = b.dataset.id; edit(D => D.req.filter(y => y.id === id || y.with === id).forEach(y => { y.status = '보류'; y.done = 1; delete y.prop; delete y.ans; delete y.md; }), '배포하지 않고 보류로 옮겼습니다.'); },
   reqcopy: b => { const x = by(reqs(), b.dataset.id); copyText(`[여행 일정 요청] ${rday(x)}, ${x.kind}\n${x.n}${x.why ? '\n조건: ' + x.why : ''}`, '복사했습니다. 메신저에 붙여 넣으세요.'); },
-  exp: b => listForm('exp', b.dataset.id, '지출'), expadd: () => listForm('exp', '', '지출', { cur: 'yen', payer: '0', share: 'both', cat: '식비', date: today() }),
+  exp: b => listForm('exp', b.dataset.id, '지출'), expadd: () => listForm('exp', '', '지출', { cur: 'yen', payer: whoami(), share: 'both', cat: '식비', date: today() }),
   book: b => listForm('book', b.dataset.id, '예약'), bookadd: () => listForm('book', '', '예약', { status: '미예약' }),
   shop: b => listForm('shop', b.dataset.id, '살 것'), shopadd: () => listForm('shop', '', '살 것', { tag: '돈키', who: 'both' }),
   pack: b => listForm('pack', b.dataset.id, '준비물'), packadd: () => listForm('pack', '', '준비물', { g: '가방' }),

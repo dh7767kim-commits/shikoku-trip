@@ -19,6 +19,10 @@ let tt; const toast = (t, u) => { const e = $('toast'); e.innerHTML = `<span>${e
 
 /* ---------- 저장 ---------- */
 let key = null, salt = '', base = null, sha = null, timer = 0, busy = false, state = '', localBusy = Promise.resolve();
+/* 이 기기를 쓰는 사람. 고르지 않았으면 편집 키가 있는 기기를 첫 번째 사람으로 본다. 배포는 편집 키가 있는 첫 번째 사람만 한다. */
+const me = () => { try { return localStorage.getItem('trip-me') || ''; } catch { return ''; } }, whoami = () => me() || (Store.token() ? '0' : '1'), boss = () => !!Store.token() && whoami() === '0';
+const setMe = v => { try { localStorage.setItem('trip-me', v); } catch { } if (v === '1') (D.req || []).filter(x => x.who === '0' && !(base.req || []).some(y => y.id === x.id)).forEach(x => x.who = '1'); keep(); save(); hooks.render(); }; // 이 기기에만 있던 요청의 이름도 바로잡는다
+const askMe = () => { dlg.innerHTML = `<form method="dialog"><h2>누가 쓰는 기기인가요?</h2><p class="sub">요청과 지출에 이 이름이 적힙니다. 한 번만 고르면 됩니다.</p>${D.people.map((p, i) => `<button type="button" class="go" data-a="me" data-id="${i}"><b>${esc(p)}</b></button>`).join('')}</form>`; onOk = null; if (!dlg.open) dlg.showModal(); };
 const dirty = () => JSON.stringify(D) !== JSON.stringify(base);
 const setState = (t, no) => { state = t; const b = $('sync'); b.textContent = t; b.className = no ? 'bad' : ''; };
 const keep = () => { const d = clone(D), b = clone(base); return localBusy = localBusy.then(async () => { try { localStorage.setItem('trip-local', JSON.stringify(await Store.seal({ d, b }, key, salt))); } catch { setState('이 기기에 저장하지 못함', true); } }); };
@@ -72,7 +76,7 @@ const enter = async (k, p) => {
   const t = await Store.open(p.box, k); key = k; salt = p.box.salt; base = t; sha = p.sha; D = clone(t); last = Date.now();
   try { const l = JSON.parse(localStorage.getItem('trip-local')); if (l?.salt === salt) { const o = await Store.open(l, k); D = clone(Store.fold(o.b, o.d, t)); } } catch { }
   try { sessionStorage.setItem('trip-key', JSON.stringify({ salt, k: await Store.exportKey(k) })); } catch { }
-  $('gate').remove(); $('app').hidden = false; calc(); status(); hooks.start(); if (p.badToken) setState('편집 키 확인 필요', true); else if (dirty()) save(); inbox();
+  $('gate').remove(); $('app').hidden = false; calc(); status(); hooks.start(); if (p.badToken) setState('편집 키 확인 필요', true); else if (dirty()) save(); inbox(); if (!me()) askMe();
 };
 let first = Store.pull(); first.catch(() => { });
 $('gf').onsubmit = async e => {
@@ -113,10 +117,11 @@ dlg.addEventListener('close', () => { onOk = onDel = null; });
 const ccOk = u => /^https:\/\/claude\.ai\/code\/session_\w+$/.test(u || '');
 const act = {
   undo: doUndo, fno: () => dlg.close(), fdel: () => { const f = onDel; dlg.close(); f?.(); },
+  me: b => { setMe(b.dataset.id); dlg.close(); },
   settings() {
     const has = !!Store.token(); if (has && dirty() && !/확인 필요/.test(state)) { publish(); }
     dlg.innerHTML = `<form method="dialog"><h2>저장 설정</h2><p>${has ? '이 기기에 편집 키가 있습니다. 바꾸면 몇 초 뒤 모두에게 저장됩니다.' : '지금 바꾼 내용은 이 기기에만 남습니다. 편집 키는 배포를 맡은 사람의 기기에만 넣습니다.'}</p>
-    <div class="ff" style="margin-top:12px"><label class="full">편집 키<input id="tk" type="password" autocomplete="off" placeholder="github_pat_"></label></div><p class="err" id="fe" role="alert"></p>
+    <div class="ff" style="margin-top:12px"><label class="full">이 기기를 쓰는 사람<select id="mw">${D.people.map((p, i) => `<option value="${i}" ${whoami() === String(i) ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label><label class="full">편집 키<input id="tk" type="password" autocomplete="off" placeholder="github_pat_"></label></div><p class="err" id="fe" role="alert"></p>
     <details ${has ? '' : 'open'}><summary>편집 키 만드는 법 (저장소 주인이 한 번만)</summary><ol><li>${link('https://github.com/settings/personal-access-tokens/new', 'GitHub 토큰 만들기')}를 엽니다.</li><li>Expiration은 여행이 끝난 뒤 날짜로 고릅니다.</li><li>Repository access에서 Only select repositories를 고르고 ${esc(S0())}만 선택합니다.</li><li>Permissions에서 Contents를 Read and write로 바꾸고 만듭니다.</li><li>나온 키를 위 칸에 붙여 넣습니다. 키를 가진 사람은 누구나 배포할 수 있으니 다른 사람에게 주지 마세요.</li></ol></details>
     ${has ? `<h3 style="margin-top:18px">배포 확인용 Claude Code 대화</h3><p class="sub">배포하기를 누르면 이 대화가 열립니다. 비우면 새 작업으로 엽니다.</p><div class="ff"><label class="full">대화 주소<input id="cc" type="url" autocomplete="off" value="${esc(D.cc || '')}" placeholder="https://claude.ai/code/session_"></label></div>
     <h3 style="margin-top:18px">요청 키 ${D.rk ? '(등록됨)' : '(아직 없음)'}</h3><p class="sub">${esc(D.people[1])}이(가) 결과를 요청함에 바로 올리는 데 씁니다. 배포는 할 수 없는 키입니다. 한 번 등록하면 따로 전달하지 않아도 됩니다.</p><div class="ff"><label class="full">요청 키<input id="rk" type="password" autocomplete="off" placeholder="github_pat_"></label></div>
@@ -125,14 +130,14 @@ const act = {
     onOk = async () => {
       const t = $('tk').value.trim(), e = $('fe'), k = $('rk')?.value.trim(), c = $('cc')?.value.trim().split(/[?#]/)[0];
       if (c && !ccOk(c)) return e.textContent = '대화 주소는 https://claude.ai/code/session_ 으로 시작해야 합니다.';
-      const cch = c !== undefined && c !== (D.cc || ''); if (cch) edit(D => D.cc = c);
+      const cch = c !== undefined && c !== (D.cc || ''); if (cch) edit(D => D.cc = c); const mv = $('mw').value, mch = mv !== whoami(); if (mch || !me()) setMe(mv);
       if (k) {
         e.textContent = '요청 키를 확인하는 중입니다.'; let v; try { v = await Store.checkRk(k); } catch { return e.textContent = 'GitHub에 연결하지 못했습니다.'; }
         if (v === 'wide') return e.textContent = '이 키는 배포까지 할 수 있어 등록하지 않았습니다. Issues 권한만 있는 키를 새로 만드세요.';
         if (v !== 'ok') return e.textContent = '이 키로는 요청을 올릴 수 없습니다. 저장소 선택과 Issues 권한을 확인하세요.';
         edit(D => D.rk = k); undo = []; if (!t) { dlg.close(); toast('요청 키를 등록했습니다.'); return publish(); }
       }
-      if (!t && cch) { dlg.close(); toast('대화 주소를 저장했습니다.'); return publish(); }
+      if (!t && (cch || mch)) { dlg.close(); toast('저장했습니다.'); return Store.token() ? publish() : status(); }
       if (!t) return e.textContent = '편집 키를 붙여 넣어 주세요.'; e.textContent = '확인하는 중입니다.';
       let ok = false; try { ok = await Store.check(t); } catch { return e.textContent = 'GitHub에 연결하지 못했습니다.'; }
       if (!ok) return e.textContent = '이 키로는 저장할 수 없습니다. 저장소 선택과 Contents 권한을 확인하세요.';
