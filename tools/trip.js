@@ -47,6 +47,7 @@ const compare = (D, x) => {
   const ks = Object.keys(x.prop.m); if (!x.md) return { N, now, old, bad, P, none: true, add };
   const m = [...x.md.matchAll(/```json\s*([\s\S]*?)```/g)].pop(); let o; try { o = JSON.parse(m[1]); } catch { return { N, now, old, bad, add, P: ['원본에서 변경 내용(json)을 읽을 수 없습니다'] }; }
   const ops = o.ops || [], of = k => ops.filter(q => q.op === k), tm = t => { const q = String(t ?? '').match(/^(\d{1,2}):(\d{2})/); return q ? +q[1] * 60 + +q[2] : null; }, wk = q => (q.off || []).map(w => '일월화수목금토'.indexOf(w[0])).filter(w => w >= 0);
+  new Set(add.map(y => y.s.n)).forEach(n => { const q = of('add').filter(z => String(z.n).trim().slice(0, 60) === n).length, r = add.filter(y => y.s.n === n).length; if (q && r !== q) P.push(`${n}: 원본은 ${q}번, 실제 변경은 ${r}번 추가합니다`); });
   if (!same(o.ids?.[0], x.id)) P.push('원본의 요청 번호가 다릅니다');
   of('add').forEach(q => { const y = add.find(y => y.s.n === String(q.n).trim().slice(0, 60)); if (!y) return P.push(`원본의 "${q.n}"이(가) 실제 변경에 없습니다`); const s = y.s;
     if (Math.abs(s.la - q.la) > 1e-6 || Math.abs(s.lo - q.lo) > 1e-6) P.push(`${s.n}: 좌표가 다릅니다`); if (q.d && s.d !== Math.min(600, Math.max(5, +q.d))) P.push(`${s.n}: 머무는 시간이 다릅니다`); if ((s.yen || 0) !== (+q.yen || 0)) P.push(`${s.n}: 비용이 다릅니다`);

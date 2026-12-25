@@ -39,6 +39,11 @@
     const o = merge(b, m, t);
     // Claude가 올린 제안은 기준 상태에 없던 요청이라도 이 기기의 옛 상태에 덮이지 않는다
     if (o.req) o.req = o.req.map(x => { const bb = (b.req || []).find(y => y.id === x.id), tt = (t.req || []).find(y => y.id === x.id), mm = (m.req || []).find(y => y.id === x.id); return tt && mm && (tt.prop && !bb?.prop && !mm.prop && !mm.done || tt.done && !bb?.done && !mm.done && (!bb || mm.prop)) ? tt : x; });
+    // 제안은 한 덩어리다. 같은 요청에 제안이 두 번 올라오면 섞지 않고 나중 것을 쓴다
+    if (o.req) o.req = o.req.map(x => {
+      const mm = (m.req || []).find(y => y.id === x.id), tt = (t.req || []).find(y => y.id === x.id); if (!x.prop || !mm?.prop || !tt?.prop || eq(mm.prop, tt.prop)) return x;
+      const w = (mm.pv || 0) >= (tt.pv || 0) ? mm : tt, y = { ...x }; ['prop', 'md', 'ans', 'chk', 'reply', 'pv', 'ck'].forEach(k => { if (w[k] === undefined) delete y[k]; else y[k] = w[k]; }); return y;
+    });
     if (!o.plan) return o; const at = (p, id) => p.findIndex(d => d.some(x => x.id === id)), seen = new Map();
     o.plan.forEach((d, i) => d.forEach(x => seen.set(x.id, [...(seen.get(x.id) || []), i])));
     seen.forEach((L, id) => { if (L.length < 2) return; const moved = at(m.plan, id) !== at(b.plan, id) ? at(m.plan, id) : at(t.plan, id), keep = L.includes(moved) ? moved : L[0]; let one = false; o.plan = o.plan.map((d, i) => d.filter(x => x.id !== id || (i === keep && !one && (one = true)))); });
