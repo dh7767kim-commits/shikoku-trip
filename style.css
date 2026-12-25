@@ -141,3 +141,4 @@ dialog ol{list-style:decimal;padding-left:20px;margin:8px 0;font-size:15px}
 .go{border:2px solid var(--acc)}
 .md{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;background:var(--soft);border-radius:8px;padding:10px 14px;max-height:50vh;overflow:auto}
 .kk[hidden]{display:none}
+.rv{border-top:1px solid var(--line);margin:0;padding:6px 0}.rv>summary{padding:8px 0;font-weight:400}.rv>summary .sub{display:block}.rv h3{margin:14px 0 4px;font-size:15px}.stp{list-style:none;margin:0;padding:0}.stp li{display:grid;grid-template-columns:92px minmax(0,1fr);gap:8px;padding:6px 0;max-width:70ch}.stp time{color:var(--sub);font-size:14px;font-variant-numeric:tabular-nums}.stp .sub{display:block}

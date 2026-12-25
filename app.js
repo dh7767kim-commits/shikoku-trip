@@ -14,7 +14,7 @@ const hooks = { render() { } };
 const calc = () => { days = Resolve.days(D); plan = Resolve.plan(D); if (Engine.edges) sims = days.map((d, i) => Engine.sim(d, plan[i])); };
 /* 모든 수정은 여기를 지난다. 되돌리기, 저장, 화면 갱신을 한 번에 한다. */
 const edit = (fn, t) => { const was = { plan: D.plan.map(p => [...p]) }; undo.push(JSON.stringify(D)); if (undo.length > 40) undo.shift(); fn(D); Store.mark(was, D, Date.now()); calc(); save(); hooks.render(); if (t) toast(t, true); };
-const doUndo = () => { if (!undo.length) return; D = JSON.parse(undo.pop()); $('toast').hidden = true; calc(); save(); hooks.render(); };
+const doUndo = () => { if (!undo.length) return; const rv = D.rev || []; D = JSON.parse(undo.pop()); const kp = new Set((D.rev || []).map(v => v.id)); if (rv.some(v => !kp.has(v.id))) D.rev = rv.map(v => kp.has(v.id) ? v : { ...v, back: Date.now() }); /* 배포를 되돌려도 이력은 남긴다 */ $('toast').hidden = true; calc(); save(); hooks.render(); };
 let tt; const toast = (t, u) => { const e = $('toast'); e.innerHTML = `<span>${esc(t)}</span>${u ? '<button data-a="undo">되돌리기</button>' : ''}`; e.hidden = false; clearTimeout(tt); tt = setTimeout(() => e.hidden = true, 8000); };
 
 /* ---------- 저장 ---------- */

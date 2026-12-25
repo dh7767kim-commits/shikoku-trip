@@ -56,6 +56,25 @@
   /* 일정에 처음 들어온 장소에 추가 시각(nt)을 남긴다. 다른 날로 옮긴 것은 새 장소로 보지 않는다 */
   S.mark = (old, D, t) => { const had = new Set((old.plan || []).flat().map(s => s.id)); D.plan = D.plan.map(p => p.map(s => had.has(s.id) || s.nt !== undefined ? s : { ...s, nt: t })); return D; };
   S.apply = (D, p) => { const ks = Object.keys(p.m).filter(k => KEYS.includes(k)), pick = o => Object.fromEntries(ks.map(k => [k, o[k]])); return { ...D, ...S.fold(pick(p.b), pick(p.m), pick(D)) }; };
+  /* 배포 이력: 요청마다 거친 절차(hs)를 모았다가 배포할 때 바뀐 내용과 함께 rev에 남긴다 */
+  S.step = (x, at, t, note = '') => { const id = 's' + at.toString(36) + t.length; if (!(x.hs ||= []).some(h => h.id === id)) x.hs = [...x.hs, { id, at, t, note }]; };
+  const OTHER = { stays: '숙소', wish: '추천 후보', pack: '준비물', book: '예약', shop: '쇼핑 리스트', info: '쇼핑 정보', car: '차량', extra: '예상 비용', ryokan: '료칸 비교', days: '날짜 정보' };
+  S.changes = (E, R, a, b) => {
+    const run = D => { const p = R.plan(D); return R.days(D).map((d, i) => ({ d, s: E.sim(d, p[i]) })); }, A = run(a), B = run(b), tm = r => `${E.hm(r.st)}~${E.hm(r.en)}`, L = [];
+    const had = new Set(A.flatMap(x => x.s.rows.map(r => r.s.id))), has = new Set(B.flatMap(x => x.s.rows.map(r => r.s.id)));
+    B.forEach(({ d, s }, i) => {
+      const o = A[i].s, l = []; s.rows.forEach(r => { const q = o.rows.find(y => y.s.id === r.s.id); if (!q) l.push(`${had.has(r.s.id) ? '다른 날에서 옮겨 옴' : '추가'}: ${r.s.n} ${tm(r)}`); else if (q.s.n !== r.s.n) l.push(`변경: ${q.s.n} → ${r.s.n}`); else if (tm(q) !== tm(r)) l.push(`시간: ${r.s.n} ${tm(q)} → ${tm(r)}`); });
+      o.rows.forEach(r => { if (!s.rows.some(y => y.s.id === r.s.id)) l.push(`${has.has(r.s.id) ? '다른 날로 옮김' : '뺌'}: ${r.s.n}`); }); if (l.length) L.push({ date: d.date, was: o.drive, now: s.drive, l });
+    });
+    const ks = Object.keys(OTHER).filter(k => !eq(a[k], b[k])); return { days: L, etc: ks.map(k => OTHER[k]) };
+  };
+  S.record = (E, R, a, b, x, at, ck) => {
+    const made = /^r[a-z0-9]{11}$/.test(x.id) ? parseInt(x.id.slice(1, 9), 36) : 0, st = [...(x.hs || [])].sort((p, q) => p.at - q.at).map(({ at, t, note }) => ({ at, t, note }));
+    if (x.pv && !st.some(h => h.t === '답변 등록')) st.unshift({ at: x.pv, t: '답변 등록', note: '' });
+    st.unshift({ at: made > 1.7e12 && made < at ? made : 0, t: '요청', note: '' }); if (ck?.ok) st.push({ at, t: ck.user ? '남은 문제를 알고 직접 승인' : '크로스체크 통과', note: ck.reply || '' }); st.push({ at, t: ck?.ok ? '배포' : '확인 없이 배포', note: '' });
+    let id = `v${x.id}${(x.pv || 0).toString(36)}`; while ((b.rev || []).some(v => v.id === id)) id += 'b';
+    b.rev = [...(b.rev || []), { id, at, req: x.id, who: x.who, kind: x.kind, n: x.n, reply: x.reply || '', how: ck?.ok ? ck.user ? 'user' : 'check' : 'direct', steps: st, ch: S.changes(E, R, a, b), md: x.md || '' }]; return b;
+  };
   const enc = o => b64(te.encode(JSON.stringify(o)));
   S.code = o => 'TRIP1.' + enc(o);
   S.uncode = s => { const m = String(s).replace(/\s/g, '').match(/TRIP1\.([A-Za-z0-9+/=]+)/); if (!m) return null; try { const o = JSON.parse(td.decode(un(m[1]))); return o?.id && isO(o.prop?.m) && isO(o.prop?.b) ? o : null; } catch { return null; } };

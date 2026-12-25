@@ -67,9 +67,9 @@ const settle = async (A, ok) => {
   try {
     await upload(d => {
       const x = pick(d, id); if ((x.pv ?? null) !== rv.pv) throw '확인하는 사이에 제안이 바뀌었습니다. review부터 다시 하세요.';
-      if (!ok) { x.ck = { ok: 0, reply, at: now }; return d; }
+      if (!ok) { x.ck = { ok: 0, reply, at: now }; S.step(x, now, '크로스체크에서 문제 발견', reply); return d; }
       const c = compare(d, x); if (c.P.length || c.bad.length) throw '원본과 다르거나 시간이 맞지 않아 배포하지 않았습니다.\n' + [...c.P, ...c.bad].join('\n');
-      const N = c.N; N.req.filter(y => y.id === id || y.with === id).forEach(y => { y.status = '반영됨'; y.done = 1; ['prop', 'ans', 'md'].forEach(k => delete y[k]); }); N.req.find(y => y.id === id).ck = { ok: 1, reply, at: now }; return S.mark(d, N, now);
+      const N = c.N; S.record(E, R, d, N, x, now, { ok: 1, reply, user: A.includes('--approved') }); N.req.filter(y => y.id === id || y.with === id).forEach(y => { y.status = '반영됨'; y.done = 1; ['prop', 'ans', 'md', 'hs'].forEach(k => delete y[k]); }); N.req.find(y => y.id === id).ck = { ok: 1, reply, at: now }; return S.mark(d, N, now);
     });
     console.log(ok ? '배포했습니다. 사이트를 새로고침하면 보입니다.' : '배포하지 않고 요청함에 이유를 남겼습니다.');
   } catch (e) { if (!e.push) throw e; if (!await side({ id, pv: rv.pv ?? undefined, at: now, verdict: { ok: ok ? 1 : 0, reply } }, '확인 결과를')) throw e; }
@@ -93,7 +93,7 @@ const cmd = {
     if (!check(S.apply(read(B), prop), true)) throw '검사에서 걸려 올리지 않았습니다.';
     const o = { id: ids[0], ids, kind: opt('kind') || '장소 추가', n: opt('title') || 'Claude 제안', reply, prop, at: Date.now() }, code = () => { fs.writeFileSync(at('work/proposal.txt'), S.code(o)); console.log('저장소에 올리지 못했습니다. work/proposal.txt의 코드를 사용자에게 주고, 사이트 요청함의 "받은 답변 넣기"에 넣게 하세요.'); };
     try {
-      await upload(d => { d.req ||= []; ids.forEach((id, i) => { let x = d.req.find(y => y.id === id); if (!x) d.req.push(x = { id, who: '0', kind: o.kind, day: '', date: new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10), n: o.n }); delete x.done; x.status = '배포 대기'; if (i) x.with = ids[0]; else { delete x.with; x.prop = prop; x.reply = reply; x.pv = o.at; ['ck', 'md', 'ans', 'chk'].forEach(k => delete x[k]); } }); return d; });
+      await upload(d => { d.req ||= []; ids.forEach((id, i) => { let x = d.req.find(y => y.id === id); if (!x) d.req.push(x = { id, who: '0', kind: o.kind, day: '', date: new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10), n: o.n }); delete x.done; x.status = '배포 대기'; if (i) x.with = ids[0]; else { delete x.with; x.prop = prop; x.reply = reply; x.pv = o.at; S.step(x, o.at, '답변 등록', reply); ['ck', 'md', 'ans', 'chk'].forEach(k => delete x[k]); } }); return d; });
       console.log('요청함에 배포 제안으로 올렸습니다. 사용자가 사이트에서 배포하기를 눌러야 반영됩니다.');
     } catch (e) { if (e.push) { if (await side(o)) return; console.error(e.push); code(); } else throw e; }
   },

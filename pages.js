@@ -1,5 +1,5 @@
 /* 일정 말고 다른 탭들: 이동·차량, 숙소, 예약, 지출, 관광·맛집, 쇼핑, 준비물 */
-const PAGES = [['plan', '일정·지도'], ['move', '이동·차량'], ['stay', '숙소'], ['book', '예약'], ['money', '지출·정산'], ['food', '관광·맛집'], ['shop', '쇼핑'], ['prep', '준비물'], ['req', '요청함']];
+const PAGES = [['plan', '일정·지도'], ['move', '이동·차량'], ['stay', '숙소'], ['book', '예약'], ['money', '지출·정산'], ['food', '관광·맛집'], ['shop', '쇼핑'], ['prep', '준비물'], ['req', '요청함'], ['rev', '배포 이력']];
 const CAT = ['항공', '숙박', '렌터카', '교통', '식비', '입장·체험', '쇼핑', '기타'];
 let page = 'plan';
 const by = (a, id) => a.find(x => x.id === id), rm = (o, k, id) => o[k] = o[k].filter(x => x.id !== id);
@@ -48,7 +48,18 @@ const propView = x => {
   const sum = p => p.flat().reduce((a, s) => a + (s.yen || 0) + (s.food || 0), 0), dy = sum(np) - sum(plan);
   return { bad, html: h + (ks.length ? `<p>그 밖에 바뀌는 탭: ${ks.map(k => other[k]).join(', ')}</p>` : '') + (dy ? `<p>식비·입장료 2인 ${dy > 0 ? '+' : '-'}${yen(Math.abs(dy))}</p>` : '') || '<p class="sub">지금 일정과 달라지는 것이 없습니다.</p>' };
 };
+const revs = () => [...(D.rev || [])].sort((a, b) => a.at - b.at).map((v, i) => ({ ...v, no: i + 1 })), kst = t => { const d = new Date(t + 9 * 36e5).toISOString(); return `${+d.slice(5, 7)}/${+d.slice(8, 10)} ${d.slice(11, 16)}`; };
 const V = {
+  rev() {
+    const L = revs().reverse(), cnt = h => L.filter(v => v.how === h).length, day = s => lab(days.find(d => d.date === s) || { date: s });
+    const tag = v => v.back ? '<span class="tag">되돌림</span>' : v.how === 'check' ? '<span class="tag u">크로스체크 통과</span>' : v.how === 'user' ? '<span class="tag">직접 승인</span>' : '<span class="tag">확인 없이 배포</span>';
+    const sum = v => { const l = v.ch.days.flatMap(d => d.l.filter(t => !t.startsWith('시간:')).map(t => `${day(d.date)} ${t}`)); return l.slice(0, 2).join(', ') + (l.length > 2 ? ` 외 ${l.length - 2}건` : '') || (v.ch.days.length ? `${v.ch.days.map(d => day(d.date)).join(', ')} 시간 변경` : v.ch.etc.length ? v.ch.etc.join(', ') + ' 변경' : v.n); };
+    return head('배포 이력', '요청함에서 배포할 때마다 무엇이, 어떤 절차로 바뀌었는지 자동으로 남습니다. 직접 고친 내용은 여기에 나오지 않습니다.') + (L.length ? dl([['최신', `Rev ${L[0].no}`, `${kst(L[0].at)} 배포`], ['크로스체크 통과', `${cnt('check')}건`], ['직접 승인', `${cnt('user')}건`, '문제를 알고 배포'], ['확인 없이 배포', `${cnt('direct')}건`]]) : '<p class="sub">아직 배포한 내용이 없습니다.</p>') +
+      L.map((v, i) => `<details class="rv" ${i ? '' : 'open'}><summary><span><b>Rev ${v.no}</b> ${esc(sum(v))}<span class="sub">${kst(v.at)} 배포 ${tag(v)}</span></span></summary>
+      <h3>요청</h3><p class="rt">${esc(D.people[+v.who] ?? '')}, ${esc(v.kind)}: ${esc(v.n)}</p>${v.reply ? `<p class="rt"><b>Claude 답변</b> ${esc(v.reply)}</p>` : ''}
+      <h3>바뀐 내용</h3><div class="df">${v.ch.days.map(d => `<p><b>${day(d.date)}</b> 운전 ${dur(d.was)} → ${dur(d.now)}</p><ul>${d.l.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`).join('')}${v.ch.etc.length ? `<p>바뀐 탭: ${esc(v.ch.etc.join(', '))}</p>` : ''}</div>
+      <h3>절차</h3><ol class="stp">${[...v.steps, ...(v.back ? [{ at: v.back, t: '되돌림' }] : [])].map(s => `<li><time>${s.at ? kst(s.at) : ''}</time><span><b>${esc(s.t)}</b>${s.note && s.note !== v.reply ? `<span class="sub">${esc(s.note)}</span>` : ''}</span></li>`).join('')}</ol>${v.md ? `<details><summary>원본 마크다운</summary><pre class="md">${esc(v.md)}</pre></details>` : ''}</details>`).join('');
+  },
   req() {
     const L = reqs(), of = s => L.filter(x => x.status === s), go = of('시키기'), only = !boss(), wait = of('배포 대기').filter(x => x.prop);
     const top = x => `<div class="rh"><b>${esc(x.kind)}, ${esc(rday(x))}</b><span class="sub">${esc(D.people[+x.who] ?? '')} ${esc(x.date || '')}</span></div><p class="rt">${esc(x.n)}</p>${x.why ? `<p class="sub rt">조건: ${esc(x.why)}</p>` : ''}${x.reply ? `<p class="rt"><b>Claude 답변</b> ${esc(x.reply)}</p>` : ''}`;
@@ -60,7 +71,7 @@ const V = {
       <section><h2>확인할 요청 ${of('확인 전').length}건</h2>${of('확인 전').map(row).join('') || '<p class="sub">새 요청이 없습니다.</p>'}</section>
       <section><h2>시키기로 고른 요청 ${go.length}건</h2>${go.length ? `${go.map(row).join('')}<div class="bar">${btn('askall', `${go.length}건 한꺼번에 Claude 채팅에 시키기`, '', 'pri')}</div>` : '<p class="sub">여러 건을 한 번에 시키려면 상태를 시키기로 바꾸세요.</p>'}</section>
       ${of('Claude 작업 중').length ? `<section><h2>답변을 기다리는 요청 ${of('Claude 작업 중').length}건</h2><p class="lead">Claude 채팅의 답변을 복사해 붙여 넣으세요.</p>${of('Claude 작업 중').map(row).join('')}</section>` : ''}
-      ${['보류', '반영됨'].map(s => of(s).length ? `<details><summary>${s} ${of(s).length}건</summary>${of(s).map(row).join('')}</details>` : '').join('')}`;
+      ${revs().length ? `<p class="bar"><a href="#rev">배포 이력 ${revs().length}건 보기</a></p>` : ''}${['보류', '반영됨'].map(s => of(s).length ? `<details><summary>${s} ${of(s).length}건</summary>${of(s).map(row).join('')}</details>` : '').join('')}`;
   },
   move() {
     const f = fuel(), c = carNow(), tot = carSum(c) + f.yen, cap = D.car.cap, ok = tot <= cap;
@@ -149,7 +160,7 @@ const stopForm = (i, s) => {
 const rm2 = (D, i, id) => D.plan[i] = D.plan[i].filter(x => x.id !== id);
 const stopSet = (i, id, r) => edit(D => { const v = Resolve.plan(D); v[i] = v[i].map(s => s.id === id ? { ...s, ...r } : s); D.plan = Resolve.back(D, v); });
 const two = f => b => { const [x, y] = b.dataset.id.split('|'); f(x, y); };
-const takeProp = (D, o) => { D.req ||= []; const ids = o.ids?.length ? o.ids : [o.id]; ids.forEach((id, i) => { let x = by(D.req, id); const a = (o.ask || []).find(y => y.id === id); if (!x) D.req.push(x = { id, who: whoami(), kind: String(o.kind || '기타'), day: '', date: rdate(), n: String(o.n || 'Claude 제안') }); if (a) Object.assign(x, a); delete x.done; x.status = '배포 대기'; if (i) x.with = ids[0]; else { delete x.with; delete x.chk; if (o.prop) x.prop = o.prop; else { delete x.prop; x.status = '보류'; x.done = 1; } if (o.chk?.length) x.chk = o.chk; if (o.ans) x.ans = o.ans; delete x.ck; delete x.sent; x.reply = String(o.reply || ''); x.md = o.md || (o.prop && o.ans ? Chat.file(x, D.req) : ''); x.pv = o.at || 0; } }); };
+const takeProp = (D, o) => { D.req ||= []; const ids = o.ids?.length ? o.ids : [o.id]; ids.forEach((id, i) => { let x = by(D.req, id); const a = (o.ask || []).find(y => y.id === id); if (!x) D.req.push(x = { id, who: whoami(), kind: String(o.kind || '기타'), day: '', date: rdate(), n: String(o.n || 'Claude 제안') }); if (a) Object.assign(x, a); delete x.done; x.status = '배포 대기'; if (i) x.with = ids[0]; else { delete x.with; delete x.chk; if (o.prop) x.prop = o.prop; else { delete x.prop; x.status = '보류'; x.done = 1; } if (o.chk?.length) x.chk = o.chk; if (o.ans) x.ans = o.ans; delete x.ck; delete x.sent; x.reply = String(o.reply || ''); x.md = o.md || (o.prop && o.ans ? Chat.file(x, D.req) : ''); x.pv = o.at || 0; if (o.prop) Store.step(x, x.pv || Date.now(), '답변 등록', x.reply); } }); };
 /* 요청 상자에서 온 마크다운을 배포 대기로 만든다. 이미 받은 것은 넘어간다. */
 const takeMd = o => {
   const j = Chat.parse(o.md); if (!j) return false; const ask = Chat.ask(j); if (!ask.length) return false; const x = by(reqs(), ask[0].id); if (x && (x.pv || 0) >= o.at) return false;
@@ -159,7 +170,7 @@ const takeMd = o => {
 /* 내 Claude Code의 확인 결과. 통과했고 지금 일정과도 맞으면 배포한다. */
 const verdict = o => {
   const x = by(reqs(), o.id); if (!x?.prop || x.pv !== o.pv || x.ck?.at >= o.at) return; checking = 0; const ck = { ok: o.verdict.ok ? 1 : 0, reply: String(o.verdict.reply || ''), at: o.at };
-  edit(D => { by(D.req, o.id).ck = ck; }); if (ck.ok && !propView(x).bad) act.deploy({ dataset: { id: o.id } }); else toast(ck.ok ? '확인은 통과했지만 그 사이 일정이 바뀌어 배포하지 않았습니다.' : 'Claude가 문제를 찾아 배포하지 않았습니다.');
+  edit(D => { const y = by(D.req, o.id); y.ck = ck; if (!ck.ok) Store.step(y, ck.at, '크로스체크에서 문제 발견', ck.reply); }); if (ck.ok && !propView(x).bad) act.deploy({ dataset: { id: o.id } }); else toast(ck.ok ? '확인은 통과했지만 그 사이 일정이 바뀌어 배포하지 않았습니다.' : 'Claude가 문제를 찾아 배포하지 않았습니다.');
 };
 /* 배포하기: 내 Claude Code를 열어 원본 대조와 크로스체크를 맡긴다 */
 const checkForm = async x => {
@@ -223,7 +234,7 @@ Object.assign(act, {
     for (const [e, m] of [['md', 'text/markdown'], ['txt', 'text/plain']]) { const f = new File([t], `${nm}.${e}`, { type: m }); if (navigator.canShare?.({ files: [f] })) try { return await navigator.share({ files: [f], title: '여행 일정 제안' }); } catch (er) { if (er.name === 'AbortError') return; } }
     const u = URL.createObjectURL(new Blob([t], { type: 'text/markdown' })), a = document.createElement('a'); a.href = u; a.download = nm + '.md'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); toast('파일로 저장했습니다. 메신저로 보내세요.');
   },
-  deploy: b => { if (!boss()) return; if (dlg.open) dlg.close(); const id = b.dataset.id; edit(D => { const x = by(D.req, id), N = Store.apply(D, x.prop); Store.keys.forEach(k => D[k] = N[k]); D.req.filter(y => y.id === id || y.with === id).forEach(y => { y.status = '반영됨'; y.done = 1; delete y.prop; delete y.ans; delete y.md; }); }, '배포했습니다. 몇 초 뒤 모두에게 반영됩니다.'); publish(); },
+  deploy: b => { if (!boss()) return; if (dlg.open) dlg.close(); const id = b.dataset.id; edit(D => { const x = by(D.req, id), N = Store.apply(D, x.prop); Store.record(Engine, Resolve, { ...D }, N, x, Date.now(), x.ck); [...Store.keys, 'rev'].forEach(k => D[k] = N[k]); D.req.filter(y => y.id === id || y.with === id).forEach(y => { y.status = '반영됨'; y.done = 1; delete y.prop; delete y.ans; delete y.md; delete y.hs; }); }, '배포했습니다. 몇 초 뒤 모두에게 반영됩니다.'); publish(); },
   nodeploy: b => { const id = b.dataset.id; edit(D => D.req.filter(y => y.id === id || y.with === id).forEach(y => { y.status = '보류'; y.done = 1; delete y.prop; delete y.ans; delete y.md; }), '배포하지 않고 보류로 옮겼습니다.'); },
   reqcopy: b => { const x = by(reqs(), b.dataset.id); copyText(`[여행 일정 요청] ${rday(x)}, ${x.kind}\n${x.n}${x.why ? '\n조건: ' + x.why : ''}`, '복사했습니다. 메신저에 붙여 넣으세요.'); },
   exp: b => listForm('exp', b.dataset.id, '지출'), expadd: () => listForm('exp', '', '지출', { cur: 'yen', payer: whoami(), share: 'both', cat: '식비', date: today() }),
