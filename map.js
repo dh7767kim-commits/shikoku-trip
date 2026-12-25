@@ -140,10 +140,10 @@ const MODE = { car: '차로', walk: '도보', taxi: '택시', bus: '버스' };
     }
     return out;
   };
-  const rowsHtml = () => { results = search(); return results.map((r, i) => `<button class="r" data-res="${i}">${esc(r.n)}<small>${esc([KIND[r.k], r.loc, r.note, r.ja !== r.n && r.ja].filter(Boolean).join(', '))}</small></button>`).join('') || `<p class="sub">목록에 없습니다. 지도에서 직접 찍어 주세요.</p>`; };
-  const addView = () => `<div class="head"><h2>어디를 더 가고 싶으세요?</h2><p class="sub">한국어, 일본어 이름이나 구글 지도의 긴 주소, 좌표를 넣으세요.</p></div>
+  const rowsHtml = () => { results = search(); return results.map((r, i) => `<button class="r" data-res="${i}">${esc(r.n)}<small>${esc([KIND[r.k], r.loc, r.note, r.ja !== r.n && r.ja].filter(Boolean).join(', '))}</small></button>`).join('') || `<p class="sub">목록에 없습니다. 내 Claude에게 시키거나 지도에서 직접 찍어 주세요.</p>`; };
+  const addView = () => `<div class="head"><h2>어디를 더 가고 싶으세요?</h2><p class="sub">이름, 구글 지도의 긴 주소, 좌표로 찾습니다. 말로 적어서 Claude에게 시켜도 됩니다.</p></div>
     <label for="q">장소 이름</label><input id="q" type="search" autocomplete="off" value="${esc(q)}" placeholder="예: 소용돌이, 善通寺">
-    <div class="bar"><button data-a="pick" aria-pressed="${picking}">${picking ? '지도를 눌러 주세요' : '지도에서 찍기'}</button><button data-a="close">닫기</button></div>
+    <div class="bar"><button data-a="pick" aria-pressed="${picking}">${picking ? '지도를 눌러 주세요' : '지도에서 찍기'}</button><button data-a="askplace">내 Claude에게 시키기</button><button data-a="close">닫기</button></div>
     <p id="msg" class="err" role="status"></p><h3 id="rt">${q ? '찾은 곳' : '추천 후보'}</h3><div id="res">${rowsHtml()}</div>`;
   const tm = v => v == null ? '' : hm(v);
   const draftView = () => `<div class="head"><h2>${esc(draft.n)}</h2><p class="sub">${esc([draft.ja !== draft.n && draft.ja, draft.note].filter(Boolean).join('. '))}</p></div>
@@ -192,6 +192,10 @@ const MODE = { car: '차로', walk: '도보', taxi: '택시', bus: '버스' };
   };
   const wishPins = () => { extra.clearLayers(); D.wish.filter(w => !inPlan(w.id)).forEach(w => L.marker([w.la, w.lo], { icon: pin('+', '', 'w', 24), title: w.n, alt: w.n }).bindTooltip(esc(w.n), { direction: 'top', offset: [0, -12] }).on('click', () => choose({ ...w })).addTo(extra)); };
   Object.assign(act, {
+    askplace() { // 요청을 먼저 요청함에 남기고 Claude를 연다
+      if (!q.trim()) { msg('찾고 싶은 곳을 위 칸에 적어 주세요. 예: 나고로 근처 주차 되는 카페'); return $('q').focus(); }
+      const x = { id: uid('r'), who: whoami(), kind: '장소 추가', day: '', date: rdate(), status: '확인 전', n: q.trim() }; edit(D => (D.req ||= []).push(x)); askClaude([x]);
+    },
     add() { mode = 'add'; draft = null; q = ''; render(false); zoomReset(); wishPins(); side.scrollTop = 0; loadPlaces(); if (matchMedia('(hover:hover)').matches) $('q').focus(); },
     back() { mode = 'add'; draft = null; render(false); wishPins(); },
     close() { mode = 'plan'; draft = null; picking = false; document.body.classList.remove('pick'); extra.clearLayers(); render(); },

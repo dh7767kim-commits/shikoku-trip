@@ -41,11 +41,15 @@ const publish = async () => {
   } catch (e) { busy = false; setState([401, 403, 404].includes(e.status) ? '편집 키 확인 필요' : '저장 못 함, 눌러서 다시', true); }
 };
 const refresh = () => { if (!$('dlg').open && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) hooks.render(); };
-let last = 0; const poll = async () => {
-  if (!key || busy || document.hidden || Date.now() - last < 90000) return; last = Date.now(); busy = true;
-  try { const p = await Store.pull(); if (p.sha && p.sha !== sha) { const j = JSON.stringify(D); await absorb(p); keep(); if (JSON.stringify(D) !== j) { undo = []; refresh(); toast('다른 사람이 바꾼 내용을 반영했습니다.'); } } } catch { } busy = false; if (!/^모두/.test(state)) status(); if (dirty()) save();
+const working = () => (D?.req || []).some(x => x.status === 'Claude 작업 중');
+let last = 0; const poll = async back => {
+  if (!key || busy || document.hidden || Date.now() - last < (back === true ? 0 : working() ? (Store.token() ? 25000 : 60000) : 90000)) return; last = Date.now(); busy = true;
+  try { const p = await Store.pull(); if (p.sha && p.sha !== sha) { const j = JSON.stringify(D); await absorb(p); keep(); if (JSON.stringify(D) !== j) { undo = []; refresh(); toast('다른 사람이 바꾼 내용을 반영했습니다.'); } } } catch { } 
+  if (working()) try { const L = (await Store.proposals(key)).filter(o => !((D.req || []).find(x => x.id === o.id)?.pv >= o.at)); if (L.length) { edit(D => L.forEach(o => takeProp(D, o))); toast('Claude가 만든 결과가 요청함에 올라왔습니다.'); } } catch { }
+  busy = false; if (!/^모두/.test(state)) status(); if (dirty()) save();
 };
-document.addEventListener('visibilitychange', poll); setInterval(poll, 120000);
+// Claude에게 시키고 돌아오면 바로 결과를 찾는다
+document.addEventListener('visibilitychange', () => poll(working() && Date.now() - last > 5000)); setInterval(poll, 30000);
 
 /* ---------- 잠금 ---------- */
 const enter = async (k, p) => {

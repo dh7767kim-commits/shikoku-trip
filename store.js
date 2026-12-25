@@ -36,11 +36,22 @@
   };
   /* 날짜 사이를 옮긴 장소가 합친 뒤 두 번 나오지 않게 한다 */
   S.fold = (b, m, t) => {
-    const o = merge(b, m, t); if (!o.plan) return o; const at = (p, id) => p.findIndex(d => d.some(x => x.id === id)), seen = new Map();
+    const o = merge(b, m, t);
+    // Claude가 올린 제안은 기준 상태에 없던 요청이라도 이 기기의 옛 상태에 덮이지 않는다
+    if (o.req) o.req = o.req.map(x => { const bb = (b.req || []).find(y => y.id === x.id), tt = (t.req || []).find(y => y.id === x.id), mm = (m.req || []).find(y => y.id === x.id); return tt?.prop && !bb?.prop && !mm?.prop && !mm?.done ? tt : x; });
+    if (!o.plan) return o; const at = (p, id) => p.findIndex(d => d.some(x => x.id === id)), seen = new Map();
     o.plan.forEach((d, i) => d.forEach(x => seen.set(x.id, [...(seen.get(x.id) || []), i])));
     seen.forEach((L, id) => { if (L.length < 2) return; const moved = at(m.plan, id) !== at(b.plan, id) ? at(m.plan, id) : at(t.plan, id), keep = L.includes(moved) ? moved : L[0]; let one = false; o.plan = o.plan.map((d, i) => d.filter(x => x.id !== id || (i === keep && !one && (one = true)))); });
     return o;
   };
+
+  /* 제안: 바뀐 묶음만 기준(b)과 결과(m)로 담는다. 배포를 누를 때 그 시점의 데이터와 합친다. */
+  const KEYS = S.keys = ['days', 'plan', 'stays', 'wish', 'pack', 'book', 'shop', 'info', 'car', 'extra', 'ryokan'];
+  S.diff = (b, m) => { const p = { b: {}, m: {} }; KEYS.forEach(k => { if (!eq(b[k], m[k])) { p.b[k] = b[k]; p.m[k] = m[k]; } }); return p; };
+  S.apply = (D, p) => { const ks = Object.keys(p.m).filter(k => KEYS.includes(k)), pick = o => Object.fromEntries(ks.map(k => [k, o[k]])); return { ...D, ...S.fold(pick(p.b), pick(p.m), pick(D)) }; };
+  const enc = o => b64(te.encode(JSON.stringify(o)));
+  S.code = o => 'TRIP1.' + enc(o);
+  S.uncode = s => { const m = String(s).replace(/\s/g, '').match(/TRIP1\.([A-Za-z0-9+/=]+)/); if (!m) return null; try { const o = JSON.parse(td.decode(un(m[1]))); return o?.id && isO(o.prop?.m) && isO(o.prop?.b) ? o : null; } catch { return null; } };
 
   /* GitHub 저장소: 페이지 주소에서 소유자와 이름을 알아낸다 */
   const h = location.hostname, seg = location.pathname.split('/').filter(Boolean)[0];
@@ -62,6 +73,16 @@
   S.push = async (box, sha) => {
     const r = await fetch(api('/contents/' + FILE), { method: 'PUT', headers: head(S.token()), body: JSON.stringify({ message: '여행 데이터 저장', content: b64(te.encode(JSON.stringify(box))), branch: BR, ...(sha ? { sha } : {}) }) });
     if (r.ok) return (await r.json()).content.sha; const e = Error('저장 실패 ' + r.status); e.status = r.status; throw e;
+  };
+  /* Claude 세션이 data 브랜치에 쓸 수 없을 때 claude/ 브랜치에 남긴 암호화된 제안을 찾는다 */
+  const seen = new Set();
+  S.proposals = async key => {
+    const r = await fetch(api('/git/matching-refs/heads/claude/'), { headers: head(S.token()), cache: 'no-store' }); if (!r.ok) return []; const out = [];
+    for (const x of (await r.json()).slice(-20)) {
+      const k = x.ref + x.object.sha; if (seen.has(k)) continue;
+      const q = await fetch(api('/contents/proposal.json?ref=' + encodeURIComponent(x.ref.replace('refs/heads/', ''))), { headers: head(S.token()), cache: 'no-store' }); if (!q.ok && q.status !== 404) continue; seen.add(k); if (!q.ok) continue;
+      try { const o = await S.open(JSON.parse(td.decode(un((await q.json()).content.replace(/\s/g, '')))), key); if (o?.id && isO(o.prop?.m) && isO(o.prop?.b)) out.push(o); } catch { }
+    } return out;
   };
   S.check = async t => { const r = await fetch(api(''), { headers: head(t), cache: 'no-store' }); if (!r.ok) return false; return !!(await r.json()).permissions?.push; };
   root.Store = S; if (typeof module !== 'undefined') module.exports = S;
