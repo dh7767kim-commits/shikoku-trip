@@ -82,7 +82,7 @@ const cmd = {
     const L = [...c.P, ...c.bad]; console.log(L.length ? '\n대조 결과: 문제 ' + L.length + '개\n' + L.map(q => '! ' + q).join('\n') : c.none ? '\n일정 검사: 문제 없음' : '\n대조 결과: 원본과 일치, 일정 문제 없음'); process.exitCode = L.length ? 1 : 0;
   },
   deploy: (...A) => settle(A, true), reject: (...A) => settle(A, false),
-  async open() { const r = remote(), { d } = await unlock(r.box); fs.mkdirSync(at('work'), { recursive: true }); for (const f of [W, B]) fs.writeFileSync(at(f), JSON.stringify(d, null, 1)); fs.writeFileSync(at(LK), JSON.stringify({ salt: r.box.salt })); console.log(W + '에 풀었습니다.'); (d.req || []).filter(x => x.status === '시키기').forEach(x => console.log(`[${x.id}] ${x.kind}: ${x.n}${x.why ? ' / 조건: ' + x.why : ''}`)); },
+  async open() { const r = remote(), { d } = await unlock(r.box); delete d.rk; fs.mkdirSync(at('work'), { recursive: true }); for (const f of [W, B]) fs.writeFileSync(at(f), JSON.stringify(d, null, 1)); fs.writeFileSync(at(LK), JSON.stringify({ salt: r.box.salt })); console.log(W + '에 풀었습니다.'); (d.req || []).filter(x => x.status === '시키기').forEach(x => console.log(`[${x.id}] ${x.kind}: ${x.n}${x.why ? ' / 조건: ' + x.why : ''}`)); },
   check() { process.exitCode = check(read(W)) ? 0 : 1; },
   find(q) { if (!q) throw '장소 이름을 적어 주세요.'; const n = s => s.normalize('NFKC').toLowerCase().replace(/\s/g, ''); read('places.json').filter(p => n(p[0]).includes(n(q))).slice(0, 15).forEach(p => console.log(p[0], p[1], p[2], p[4] || '')); },
   async propose(...A) {

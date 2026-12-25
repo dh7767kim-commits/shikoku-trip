@@ -19,14 +19,10 @@ let tt; const toast = (t, u) => { const e = $('toast'); e.innerHTML = `<span>${e
 
 /* ---------- 저장 ---------- */
 let key = null, salt = '', base = null, sha = null, timer = 0, busy = false, state = '', localBusy = Promise.resolve();
-/* 이 기기를 쓰는 사람. 첫 번째 사람만 일정을 바로 바꾸고 배포한다. 두 번째 사람은 요청, 지출, 목록만 모두에게 저장한다. */
-const me = () => { try { return localStorage.getItem('trip-me') || ''; } catch { return ''; } }, whoami = () => me() || (Store.token() ? '0' : '1'), boss = () => !!Store.token() && whoami() === '0';
-const SHARE = ['req', 'exp', 'pack', 'shop', 'book'], view = o => whoami() === '0' ? o : Object.fromEntries(SHARE.map(k => [k, o[k]]));
-const setMe = v => { try { localStorage.setItem('trip-me', v); } catch { } if (v === '1') { const L = (D.req || []).filter(x => x.who === '0' && !(base.req || []).some(y => y.id === x.id)); if (L.length) L.forEach(x => x.who = '1'); } keep(); save(); hooks.render(); };
-const dirty = () => JSON.stringify(view(D)) !== JSON.stringify(view(base));
+const dirty = () => JSON.stringify(D) !== JSON.stringify(base);
 const setState = (t, no) => { state = t; const b = $('sync'); b.textContent = t; b.className = no ? 'bad' : ''; };
 const keep = () => { const d = clone(D), b = clone(base); return localBusy = localBusy.then(async () => { try { localStorage.setItem('trip-local', JSON.stringify(await Store.seal({ d, b }, key, salt))); } catch { setState('이 기기에 저장하지 못함', true); } }); };
-const status = () => !dirty() ? setState(JSON.stringify(D) === JSON.stringify(base) ? '최신 상태' : '일정 변경은 내 기기에만') : Store.token() ? setState('저장 대기 중') : setState('이 기기에만 저장됨', true);
+const status = () => !dirty() ? setState('최신 상태') : Store.token() ? setState('저장 대기 중') : setState('이 기기에만 저장됨', true);
 const save = () => { keep(); status(); if (Store.token() && dirty()) { clearTimeout(timer); timer = setTimeout(publish, 4000); } };
 const absorb = async p => { // 다른 사람이 올린 내용을 합친다
   const t = await Store.open(p.box, key); D = clone(Store.fold(base, D, t)); base = t; sha = p.sha; calc();
@@ -38,7 +34,7 @@ const publish = async () => {
     for (let n = 0; ; n++) {
       const p = await Store.pull(); if (p.badToken) throw Object.assign(Error(), { status: 401 });
       if (!p.sha) throw Error('연결'); if (p.sha !== sha) { await absorb(p); refresh(); }
-      if (!dirty()) break; const sent = whoami() === '0' ? clone(D) : { ...clone(base), ...clone(view(D)) };
+      if (!dirty()) break; const sent = clone(D);
       try { sha = await Store.push(await Store.seal(sent, key, salt), p.sha); base = sent; break; } catch (e) { if (![409, 422].includes(e.status) || n > 2) throw e; }
     }
     busy = false; keep(); dirty() ? save() : setState('모두에게 저장됨 ' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }));
@@ -51,13 +47,23 @@ let last = 0; const poll = async back => {
   try { const p = await Store.pull(); if (p.sha && p.sha !== sha) { const j = JSON.stringify(D); await absorb(p); keep(); if (JSON.stringify(D) !== j) { undo = []; refresh(); toast('다른 사람이 바꾼 내용을 반영했습니다.'); } } } catch { } 
   fresh();
   let V = [];
-  if (boss() && (working() || (D.req || []).some(x => x.prop))) try { const A = await Store.proposals(key); V = A.filter(o => o.verdict); const L = A.filter(o => o.prop && !((D.req || []).find(x => x.id === o.id)?.pv >= o.at)); if (L.length) { edit(D => L.forEach(o => takeProp(D, o))); toast('Claude가 만든 결과가 요청함에 올라왔습니다.'); } } catch { }
+  if (Store.token() && (working() || (D.req || []).some(x => x.prop))) try { const A = await Store.proposals(key); V = A.filter(o => o.verdict); const L = A.filter(o => o.prop && !((D.req || []).find(x => x.id === o.id)?.pv >= o.at)); if (L.length) { edit(D => L.forEach(o => takeProp(D, o))); toast('Claude가 만든 결과가 요청함에 올라왔습니다.'); } } catch { }
   busy = false; if (!/^모두/.test(state)) status(); if (dirty()) save();
-  V.forEach(verdict);
+  V.forEach(verdict); await inbox();
 };
+/* 배포를 맡은 기기가 요청 상자의 제안을 가져와 최신 일정으로 다시 계산한다. 저장이 끝난 것만 상자에서 치운다. */
 /* 새 버전이 올라오면 옛 화면을 새로고침한다. 입력 중이거나 저장 전이면 기다린다. */
 const VER = document.currentScript?.src.split('v=')[1];
 const fresh = async () => { try { const v = (await (await fetch('index.html', { cache: 'no-store' })).text()).match(/pages\.js\?v=(\w+)/)?.[1]; if (v && VER && v !== VER && sessionStorage.getItem('trip-ver') !== v && !$('dlg').open && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName) && !(Store.token() && dirty())) { await localBusy; sessionStorage.setItem('trip-ver', v); location.reload(); } } catch { } };
+let taking = false; const inbox = async () => {
+  if (taking || !Store.token() || !D?.rk) return; taking = true;
+  try {
+    const L = await Store.inbox(D.rk, key); let n = 0;
+    for (const o of L) if (takeMd(o)) n++;
+    if (n) { toast(`요청함에 새 제안 ${n}건이 올라왔습니다.`); await publish(); }
+    if (!dirty()) for (const o of L) await Store.done(D.rk, o.num);
+  } catch (e) { console.error(e); } taking = false;
+};
 let checking = 0; setInterval(() => checking && Date.now() - checking < 18e5 && Date.now() - last > 25000 && poll(true), 10000); // Claude Code가 확인하는 동안은 자주 본다
 document.addEventListener('visibilitychange', () => poll(checking && Date.now() - last > 5000 || undefined)); setInterval(poll, 120000);
 
@@ -66,14 +72,8 @@ const enter = async (k, p) => {
   const t = await Store.open(p.box, k); key = k; salt = p.box.salt; base = t; sha = p.sha; D = clone(t); last = Date.now();
   try { const l = JSON.parse(localStorage.getItem('trip-local')); if (l?.salt === salt) { const o = await Store.open(l, k); D = clone(Store.fold(o.b, o.d, t)); } } catch { }
   try { sessionStorage.setItem('trip-key', JSON.stringify({ salt, k: await Store.exportKey(k) })); } catch { }
-  $('gate').remove(); $('app').hidden = false; calc(); status(); hooks.start(); if (p.badToken) setState('편집 키 확인 필요', true); else if (dirty()) save();
-  if (JOIN) { try { const o = await Store.open(JSON.parse(decodeURIComponent(escape(atob(JOIN.replace(/-/g, '+').replace(/_/g, '/'))))), k); Store.setToken(o.t); setMe('1'); toast(`${D.people[1]}의 기기로 연결했습니다. 이제 요청이 바로 올라갑니다.`); publish(); } catch { toast('초대 링크를 읽을 수 없습니다. 새 링크를 받아 주세요.'); } JOIN = ''; }
-  else if (!me()) askMe();
+  $('gate').remove(); $('app').hidden = false; calc(); status(); hooks.start(); if (p.badToken) setState('편집 키 확인 필요', true); else if (dirty()) save(); inbox();
 };
-/* 초대 링크: 여행 비밀번호로 잠근 편집 키를 주소의 # 뒤에 담는다. # 뒤는 서버로 전송되지 않는다. */
-let JOIN = location.hash.startsWith('#join=') ? location.hash.slice(6) : ''; if (JOIN) history.replaceState(null, '', location.pathname + '#req');
-addEventListener('hashchange', () => { if (location.hash.startsWith('#join=')) location.reload(); });
-const askMe = () => { dlg.innerHTML = `<form method="dialog"><h2>누가 쓰는 기기인가요?</h2><p class="sub">요청과 지출에 이 이름이 적힙니다. 한 번만 고르면 됩니다.</p>${D.people.map((p, i) => `<button type="button" class="go" data-a="me" data-id="${i}"><b>${esc(p)}</b></button>`).join('')}</form>`; onOk = null; if (!dlg.open) dlg.showModal(); };
 let first = Store.pull(); first.catch(() => { });
 $('gf').onsubmit = async e => {
   e.preventDefault(); const b = $('gb'), m = $('gm'); b.disabled = true; m.textContent = ''; b.textContent = '확인 중';
@@ -113,26 +113,26 @@ dlg.addEventListener('close', () => { onOk = onDel = null; });
 const ccOk = u => /^https:\/\/claude\.ai\/code\/session_\w+$/.test(u || '');
 const act = {
   undo: doUndo, fno: () => dlg.close(), fdel: () => { const f = onDel; dlg.close(); f?.(); },
-  me: b => { setMe(b.dataset.id); dlg.close(); if (b.dataset.id === '1' && !Store.token()) location.hash = '#req'; },
-  invite: async () => {
-    const o = await Store.seal({ t: Store.token() }, key, salt), u = location.origin + location.pathname + '#join=' + btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    if (navigator.share) try { return await navigator.share({ title: '시코쿠 여행 초대', url: u }); } catch (e) { if (e.name === 'AbortError') return; }
-    dlg.innerHTML = `<form method="dialog"><h2>초대 링크</h2><p class="sub">${esc(D.people[1])}에게만 보내세요.</p><textarea id="cmd" readonly aria-label="초대 링크">${esc(u)}</textarea><div class="bar"><button type="button" data-a="fno">닫기</button></div></form>`; if (!dlg.open) dlg.showModal(); copyText(u, '초대 링크를 복사했습니다.');
-  },
   settings() {
     const has = !!Store.token(); if (has && dirty() && !/확인 필요/.test(state)) { publish(); }
-    dlg.innerHTML = `<form method="dialog"><h2>저장 설정</h2><p>${has ? '이 기기에 편집 키가 있습니다. 바꾸면 몇 초 뒤 모두에게 저장됩니다.' : `지금 바꾼 내용은 이 기기에만 남습니다. ${whoami() === '0' ? '편집 키를 한 번 넣으면 모두에게 저장됩니다.' : `${esc(D.people[0])}이(가) 보낸 초대 링크를 열면 요청이 바로 올라갑니다.`}`}</p>
-    <div class="ff" style="margin-top:12px"><label class="full">이 기기를 쓰는 사람<select id="mw">${D.people.map((p, i) => `<option value="${i}" ${whoami() === String(i) ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label><label class="full">편집 키<input id="tk" type="password" autocomplete="off" placeholder="github_pat_"></label></div><p class="err" id="fe" role="alert"></p>
-    <details ${has ? '' : 'open'}><summary>편집 키 만드는 법 (저장소 주인이 한 번만)</summary><ol><li>${link('https://github.com/settings/personal-access-tokens/new', 'GitHub 토큰 만들기')}를 엽니다.</li><li>Expiration은 여행이 끝난 뒤 날짜로 고릅니다.</li><li>Repository access에서 Only select repositories를 고르고 ${esc(S0())}만 선택합니다.</li><li>Permissions에서 Contents를 Read and write로 바꾸고 만듭니다.</li><li>나온 키를 위 칸에 붙여 넣습니다. ${esc(D.people[1])}에게는 키 대신 초대 링크를 보내세요.</li></ol></details>
-    ${boss() ? `<h3 style="margin-top:18px">${esc(D.people[1])} 초대</h3><p class="sub">받은 사람이 링크를 열고 비밀번호를 넣으면 요청과 지출이 바로 공유됩니다.</p><p><button type="button" data-a="invite">초대 링크 보내기</button></p>
-    <h3 style="margin-top:18px">배포 확인용 Claude Code 대화</h3><p class="sub">배포하기를 누르면 이 대화가 열립니다. 비우면 새 작업으로 엽니다.</p><div class="ff"><label class="full">대화 주소<input id="cc" type="url" autocomplete="off" value="${esc(D.cc || '')}" placeholder="https://claude.ai/code/session_"></label></div>
-` : ''}
+    dlg.innerHTML = `<form method="dialog"><h2>저장 설정</h2><p>${has ? '이 기기에 편집 키가 있습니다. 바꾸면 몇 초 뒤 모두에게 저장됩니다.' : '지금 바꾼 내용은 이 기기에만 남습니다. 편집 키는 배포를 맡은 사람의 기기에만 넣습니다.'}</p>
+    <div class="ff" style="margin-top:12px"><label class="full">편집 키<input id="tk" type="password" autocomplete="off" placeholder="github_pat_"></label></div><p class="err" id="fe" role="alert"></p>
+    <details ${has ? '' : 'open'}><summary>편집 키 만드는 법 (저장소 주인이 한 번만)</summary><ol><li>${link('https://github.com/settings/personal-access-tokens/new', 'GitHub 토큰 만들기')}를 엽니다.</li><li>Expiration은 여행이 끝난 뒤 날짜로 고릅니다.</li><li>Repository access에서 Only select repositories를 고르고 ${esc(S0())}만 선택합니다.</li><li>Permissions에서 Contents를 Read and write로 바꾸고 만듭니다.</li><li>나온 키를 위 칸에 붙여 넣습니다. 키를 가진 사람은 누구나 배포할 수 있으니 다른 사람에게 주지 마세요.</li></ol></details>
+    ${has ? `<h3 style="margin-top:18px">배포 확인용 Claude Code 대화</h3><p class="sub">배포하기를 누르면 이 대화가 열립니다. 비우면 새 작업으로 엽니다.</p><div class="ff"><label class="full">대화 주소<input id="cc" type="url" autocomplete="off" value="${esc(D.cc || '')}" placeholder="https://claude.ai/code/session_"></label></div>
+    <h3 style="margin-top:18px">요청 키 ${D.rk ? '(등록됨)' : '(아직 없음)'}</h3><p class="sub">${esc(D.people[1])}이(가) 결과를 요청함에 바로 올리는 데 씁니다. 배포는 할 수 없는 키입니다. 한 번 등록하면 따로 전달하지 않아도 됩니다.</p><div class="ff"><label class="full">요청 키<input id="rk" type="password" autocomplete="off" placeholder="github_pat_"></label></div>
+    <details><summary>요청 키 만드는 법</summary><ol><li>${link('https://github.com/settings/personal-access-tokens/new', 'GitHub 토큰 만들기')}를 엽니다.</li><li>Expiration은 여행이 끝난 뒤 날짜로 고릅니다.</li><li>Only select repositories에서 ${esc(S0())}만 선택합니다.</li><li>Permissions에서 Issues만 Read and write로 바꿉니다. Contents는 넣지 마세요.</li><li>나온 키를 위 칸에 붙여 넣고 저장을 누릅니다.</li></ol></details>` : ''}
     <div class="bar">${has ? '<button type="button" class="del" data-a="tkdel">이 기기에서 키 지우기</button><button type="button" data-a="pub">지금 저장</button>' : ''}<button type="button" data-a="fno">닫기</button><button class="pri">저장</button></div></form>`;
     onOk = async () => {
-      const t = $('tk').value.trim(), e = $('fe'), c = $('cc')?.value.trim().split(/[?#]/)[0];
+      const t = $('tk').value.trim(), e = $('fe'), k = $('rk')?.value.trim(), c = $('cc')?.value.trim().split(/[?#]/)[0];
       if (c && !ccOk(c)) return e.textContent = '대화 주소는 https://claude.ai/code/session_ 으로 시작해야 합니다.';
-      const cch = c !== undefined && c !== (D.cc || ''); if (cch) edit(D => D.cc = c); const mv = $('mw').value, mch = mv !== whoami(); if (mch || !me()) setMe(mv);
-      if (!t && (cch || mch)) { dlg.close(); toast('저장했습니다.'); return Store.token() ? publish() : status(); }
+      const cch = c !== undefined && c !== (D.cc || ''); if (cch) edit(D => D.cc = c);
+      if (k) {
+        e.textContent = '요청 키를 확인하는 중입니다.'; let v; try { v = await Store.checkRk(k); } catch { return e.textContent = 'GitHub에 연결하지 못했습니다.'; }
+        if (v === 'wide') return e.textContent = '이 키는 배포까지 할 수 있어 등록하지 않았습니다. Issues 권한만 있는 키를 새로 만드세요.';
+        if (v !== 'ok') return e.textContent = '이 키로는 요청을 올릴 수 없습니다. 저장소 선택과 Issues 권한을 확인하세요.';
+        edit(D => D.rk = k); undo = []; if (!t) { dlg.close(); toast('요청 키를 등록했습니다.'); return publish(); }
+      }
+      if (!t && cch) { dlg.close(); toast('대화 주소를 저장했습니다.'); return publish(); }
       if (!t) return e.textContent = '편집 키를 붙여 넣어 주세요.'; e.textContent = '확인하는 중입니다.';
       let ok = false; try { ok = await Store.check(t); } catch { return e.textContent = 'GitHub에 연결하지 못했습니다.'; }
       if (!ok) return e.textContent = '이 키로는 저장할 수 없습니다. 저장소 선택과 Contents 권한을 확인하세요.';
