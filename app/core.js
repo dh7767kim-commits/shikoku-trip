@@ -28,7 +28,8 @@ const calc = () => { Engine.roads = D.roads ||= {}; ({ days, plan, sims } = simO
 /* 화면에서 바꾼 하루를 저장 형태로 되돌린다 */
 const back = v => v.map(p => p.map(s => s.slot ? { id: s.id, slot: 1, k: 'stay', d: s.d, ...(s.at ? { at: s.at } : {}), note: s.note || '' } : s));
 const keepName = () => (EMBED ? 'x:' : 'trip:') + D.id;
-const save = () => { D.at = Date.now(); const ok = Lock.key ? (Lock.seal(D, Lock.key, Lock.sl).then(x => LS.set(keepName(), x)), true) : LS.set(keepName(), D); if (!EMBED) { const L = LS.get('list', []).filter(x => x.id !== D.id); L.unshift({ id: D.id, title: D.title, a: D.days[0].date, b: D.days.at(-1).date, at: D.at }); LS.set('list', L); } if (!ok) toast('이 기기에 저장하지 못했습니다. HTML로 저장해 두세요.'); hooks.saved(); };
+/* quiet: 도로 경로처럼 사용자가 고치지 않은 것을 저장할 때 */
+const save = quiet => { if (!quiet) D.at = Date.now(); const ok = Lock.key ? (Lock.seal(D, Lock.key, Lock.sl).then(x => LS.set(keepName(), x)), true) : LS.set(keepName(), D); if (!EMBED) { const L = LS.get('list', []).filter(x => x.id !== D.id); L.unshift({ id: D.id, title: D.title, a: D.days[0].date, b: D.days.at(-1).date, at: D.at }); LS.set('list', L); } if (!ok) toast('이 기기에 저장하지 못했습니다. HTML로 저장해 두세요.'); if (!quiet) hooks.saved(); };
 const edit = (fn, t) => { const had = new Set(D.plan.flat().map(s => s.id)); undo.push(JSON.stringify(D)); if (undo.length > 30) undo.shift(); fn(D); D.plan = D.plan.map(p => p.map(s => had.has(s.id) || s.nt !== undefined ? s : { ...s, nt: Date.now() })); calc(); save(); hooks.render(); Roads.later(); if (t) toast(t, true); };
 act.undo = () => { if (!undo.length) return; const r = D.roads; D = JSON.parse(undo.pop()); D.roads = { ...r, ...D.roads }; $('toast').hidden = true; calc(); save(); hooks.render(); };
 let tt; const toast = (t, u) => { const e = $('toast'); e.innerHTML = `<span>${esc(t)}</span>${u ? '<button data-a="undo">되돌리기</button>' : ''}`; e.hidden = false; clearTimeout(tt); tt = setTimeout(() => e.hidden = true, 7000); };
@@ -68,7 +69,7 @@ const Roads = (() => {
     const G = q.geometry.coordinates.map(([x, y]) => [+y.toFixed(5), +x.toFixed(5)]), near = (p, from) => { let b = from, m = 1e9; for (let i = from; i < G.length; i++) { const d = (G[i][0] - p[1]) ** 2 + (G[i][1] - p[0]) ** 2; if (d < m - 1e-12) { m = d; b = i; } } return b; };
     let a = 0; q.legs.forEach((l, i) => { const z = i === q.legs.length - 1 ? G.length - 1 : near(j.waypoints[i + 1].location, a), p = G.slice(a, z + 1); a = z; if (Engine.km(L[i], L[i + 1]) * 1000 < l.distance * 1.05 + 500) D.roads[Engine.key(L[i], L[i + 1])] = [+(l.distance / 1000).toFixed(1), Math.round(l.duration / 60), [[L[i].la, L[i].lo], ...p, [L[i + 1].la, L[i + 1].lo]]]; }); return true;
   };
-  const all = async say => { if (run) return 0; run = true; const id = D.id; let n = 0, miss = 0; try { for (let i = 0; i < days.length && D?.id === id; i++) { const L = need(i); if (!L || L.length < 2) continue; say?.(i); if (n++) await wait(1100); try { if (!await get(L)) miss++; } catch { if (++miss > 1) break; } } } finally { run = false; } if (n && D?.id === id) { calc(); save(); } return miss ? -1 : n; };
+  const all = async say => { if (run) return 0; run = true; const id = D.id; let n = 0, miss = 0; try { for (let i = 0; i < days.length && D?.id === id; i++) { const L = need(i); if (!L || L.length < 2) continue; say?.(i); if (n++) await wait(1100); try { if (!await get(L)) miss++; } catch { if (++miss > 1) break; } } } finally { run = false; } if (n && D?.id === id) { calc(); save(true); } return miss ? -1 : n; };
   return { all, later() { clearTimeout(t); t = setTimeout(async () => { if (run) return; if (days.some((_, i) => need(i)) && await all() > 0) hooks.render(true); }, 2500); } };
 })();
 

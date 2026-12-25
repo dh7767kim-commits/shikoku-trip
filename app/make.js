@@ -34,7 +34,7 @@ const wiz = () => {
   document.querySelectorAll('#wiz [data-chips]').forEach(c => { const inp = $('w-' + c.dataset.chips), one = 'one' in c.dataset, B = [...c.children], sync = () => { const v = inp.value.split(',').map(s => s.trim()); B.forEach(b => b.setAttribute('aria-pressed', v.includes(b.textContent))); }; B.forEach(b => b.onclick = () => { let v = inp.value.split(',').map(s => s.trim()).filter(Boolean); const t = b.textContent; v = one ? [t] : v.includes(t) ? v.filter(x => x !== t) : [...v, t]; inp.value = v.join(', '); sync(); }); inp.addEventListener('input', sync); sync(); });
   $('wf').onsubmit = e => { e.preventDefault(); grab(); const m = q.ok?.(W.a); if (m) return $('we').textContent = m; W.i = W.back ? n : W.i + 1; W.back = 0; wizSave(); wiz(); scrollTo(0, 0); }; if (matchMedia('(pointer:fine)').matches) $('wiz').querySelector('input:not([type=hidden]),textarea')?.focus();
 };
-const finish = T => { const tm = T.land; D = T; if (!tm) T.land = []; openTrip(T); save(); history.replaceState(null, '', '#plan'); landFor(T).then(l => { if (D?.id === T.id && l.length) { D.land = l; save(); Sched.reset(); hooks.render(); } }); };
+const finish = T => { const tm = T.land; D = T; if (!tm) T.land = []; openTrip(T); save(); history.replaceState(null, '', '#plan'); landFor(T).then(l => { if (D?.id === T.id && l.length) { D.land = l; save(true); Sched.land(); } }); };
 Object.assign(act, {
   home, new() { W = LS.get('draft') || { i: 0, a: {} }; const go = () => { LS.set('draft', W); wiz(); }; AI.ready() ? go() : aiForm(go); }, fresh() { LS.set('draft', null); act.new(); },
   wback() { if ($('wf')) grab(); if (!W.i) { wizSave(); return home(); } W.back = 0; W.i--; wizSave(); wiz(); }, wgo(b) { W.i = +b.dataset.id; W.back = 1; wiz(); },

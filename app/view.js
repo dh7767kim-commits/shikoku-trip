@@ -12,7 +12,7 @@ const Sched = (() => {
   const drawLand = () => { land.clearLayers(); (D.land || []).forEach(p => { const o = []; for (let i = 0; i < p.length; i += 2) o.push([p[i], p[i + 1]]); L.polygon(o, { pane: 'land', color: css('--coast'), weight: 1, fillColor: css('--land'), fillOpacity: 1, interactive: false }).addTo(land); }); };
   const init = () => {
     side = $('side'); map = L.map('map', { zoomSnap: .25, minZoom: 2, maxZoom: 18, attributionControl: false, worldCopyJump: false }).setView([D.arr.la, D.arr.lo], 8);
-    L.control.attribution({ prefix: false }).addAttribution('<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, 경로 <a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noopener">FOSSGIS</a>').addTo(map);
+    L.control.attribution({ prefix: false }).addAttribution('경로 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, <a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noopener">FOSSGIS</a>').addTo(map);
     [['land', 150], ['vec', 200]].forEach(([n, z]) => { const p = map.createPane(n); p.style.zIndex = z; p.style.pointerEvents = 'none'; });
     land = L.layerGroup().addTo(map); routes = L.layerGroup().addTo(map); pins = L.layerGroup().addTo(map); extra = L.layerGroup().addTo(map);
     try { L.maplibreGL({ style: 'https://tiles.openfreemap.org/styles/liberty', pane: 'vec', interactive: false }).addTo(map); } catch (e) { console.warn('배경 지도를 그릴 수 없습니다', e); }
@@ -120,7 +120,7 @@ const Sched = (() => {
     else if (d.put) { const o = opts[d.put], s = { ...draft }; delete s.only; mode = 'plan'; draft = null; extra.clearLayers(); sel = o.day; open = null; commit(() => plan[o.day].splice(o.pos, 0, s), `${lab(days[o.day])} ${hm(o.row.st)}에 넣었습니다.`); $('s-' + s.id)?.scrollIntoView({ block: 'center' }); }
   });
   document.addEventListener('change', e => { if (mode === 'draft' && /^d[kdocya]$/.test(e.target.id)) { let c = mins($('dc').value); const o = mins($('do').value); if (c != null && o != null && c <= o) c += 1440; Object.assign(draft, { k: $('dk').value, d: Math.max(5, +$('dd').value || 30), open: o, close: c, at: mins($('da').value), only: $('dy').value === '' ? undefined : +$('dy').value }); $('opts').innerHTML = optsHtml(); } });
-  return { render: f => { if (map) map.invalidateSize(); render(f); }, reset() { sel = -1; open = null; mode = 'plan'; if (map) { extra.clearLayers(); drawLand(); } else { init(); drawLand(); } }, go };
+  return { render: f => { if (map) map.invalidateSize(); render(f); }, reset() { sel = -1; open = null; mode = 'plan'; if (map) { extra.clearLayers(); drawLand(); } else { init(); drawLand(); } }, go, land() { if (map) drawLand(); } };
 })();
 /* 구글 지도 주소나 "위도, 경도"에서 좌표를 읽는다 */
 const coord = t => { t = String(t || ''); const m = t.match(/!3d(-?[\d.]+)!4d(-?[\d.]+)/) || t.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || t.match(/(-?\d{1,2}\.\d+)\s*[, ]\s*(-?\d{1,3}\.\d+)/); if (!m) return null; const la = +m[1], lo = +m[2]; return Math.abs(la) <= 85 && Math.abs(lo) <= 180 ? { la, lo } : null; };
