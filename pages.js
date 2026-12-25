@@ -165,17 +165,17 @@ const verdict = o => {
 };
 /* 배포하기: 내 Claude Code를 열어 원본 대조와 크로스체크를 맡긴다 */
 const checkForm = async x => {
-  let kk = false; try { kk = localStorage.getItem('trip-sendkey') === '1'; } catch { }
+  const cc = ccOk(D.cc) ? D.cc : ''; let kk = false; if (!cc) try { kk = localStorage.getItem('trip-sendkey') === '1'; } catch { }
   const c = `${S0()} 저장소의 요청함에 있는 배포 제안 [${x.id}]을(를) 최종 확인하고 배포해줘. CLAUDE.md의 "배포 확인 순서"대로 원본 마크다운과 실제 변경이 일치하는지 대조하고, 장소와 영업시간을 웹에서 다시 확인해. 모두 맞을 때만 배포하고, 하나라도 다르면 배포하지 말고 이유를 남겨줘.${kk ? `\n- TRIP_KEY: ${await Store.exportKey(key)}` : ''}`;
   const q = encodeURIComponent(c), rp = S0(), phone = matchMedia('(pointer:coarse)').matches, a = (u, t, d) => `<a class="go" data-code href="${esc(u)}" ${u.startsWith('https') ? 'target="_blank" rel="noopener noreferrer"' : ''}><b>${t}</b><span class="sub">${d}</span></a>`;
   dlg.innerHTML = `<form method="dialog"><h2>배포하기</h2><p>내 Claude Code가 원본과 대조하고 장소를 다시 확인합니다. 맞으면 배포하고, 다르면 이유를 남깁니다.</p>
-  ${a(`https://claude.ai/code/new?repo=${rp}&q=${q}`, phone ? 'Claude Code 열기' : '웹에서 Claude Code 열기', '저장소가 선택된 새 작업. 보내기만 누르세요')}${phone ? '' : a(`claude://code/new?q=${q}`, 'PC의 Claude 앱', '저장소를 받아 둔 폴더를 고르세요') + a(`claude-cli://open?repo=${rp}&q=${q}`, 'PC의 터미널 Claude Code', '그 폴더에서 한 번이라도 쓴 적이 있어야 열립니다')}
-  <label class="kk"><input type="checkbox" id="kk" ${kk ? 'checked' : ''}><span>잠금 열쇠도 함께 보내기<span class="sub">켜면 Claude가 사이트 비밀번호를 묻지 않습니다. 열쇠는 내 Claude 대화에 남습니다.</span></span></label>
+  ${cc ? a(cc, '내 Claude Code 대화 열기', '명령은 자동으로 복사됩니다. 대화에 붙여 넣고 보내세요') + '<details><summary>대화가 안 열리면 새 작업으로</summary>' : ''}${a(`https://claude.ai/code/new?repo=${rp}&q=${q}`, phone ? 'Claude Code 열기' : '웹에서 Claude Code 열기', '저장소가 선택된 새 작업. 보내기만 누르세요')}${phone ? '' : a(`claude://code/new?q=${q}`, 'PC의 Claude 앱', '저장소를 받아 둔 폴더를 고르세요') + a(`claude-cli://open?repo=${rp}&q=${q}`, 'PC의 터미널 Claude Code', '그 폴더에서 한 번이라도 쓴 적이 있어야 열립니다')}${cc ? '</details>' : ''}
+  <label class="kk" ${cc ? 'hidden' : ''}><input type="checkbox" id="kk" ${kk ? 'checked' : ''}><span>잠금 열쇠도 함께 보내기<span class="sub">켜면 Claude가 사이트 비밀번호를 묻지 않습니다. 열쇠는 내 Claude 대화에 남습니다.</span></span></label>
   <details><summary>명령 내용</summary><textarea id="cmd" readonly aria-label="명령 내용">${esc(c)}</textarea></details><div class="bar"><button type="button" class="del" data-a="deploy" data-id="${esc(x.id)}">확인 없이 배포</button><button type="button" data-a="fno">닫기</button><button type="button" data-a="codecopy">명령만 복사</button></div></form>`;
   $('kk').onchange = e => { try { localStorage.setItem('trip-sendkey', e.target.checked ? '1' : '0'); } catch { } checkForm(x); };
   if (!dlg.open) dlg.showModal();
 };
-const coded = () => { copyText($('cmd').value, '확인이 끝나면 이 화면에 결과가 나옵니다.'); checking = Date.now(); if (dirty()) publish(); setTimeout(() => dlg.close(), 400); };
+const coded = () => { copyText($('cmd').value, '명령을 복사했습니다. 확인이 끝나면 이 화면에 결과가 나옵니다.'); checking = Date.now(); if (dirty()) publish(); setTimeout(() => dlg.close(), 400); };
 /* Claude 채팅을 명령이 채워진 상태로 연다. 자동 채움이 안 되는 기기를 위해 명령을 함께 복사한다. */
 let asking = null;
 const askClaude = L => openChat(Chat.command(L), L.map(x => x.id));
