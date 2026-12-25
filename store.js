@@ -84,20 +84,6 @@
       try { const o = await S.open(JSON.parse(td.decode(un((await q.json()).content.replace(/\s/g, '')))), key); if (o?.id && (isO(o.verdict) || isO(o.prop?.m) && isO(o.prop?.b))) out.push(o); } catch { }
     } return out;
   };
-  /* 요청 상자: 배포 권한이 없는 사람은 이슈 쓰기만 되는 요청 키로 암호화한 제안을 이슈에 올린다 */
-  const post = (t, p, m, o) => fetch(api(p), { method: m, headers: head(t), body: JSON.stringify(o) });
-  S.send = async (rk, box) => { const r = await post(rk, '/issues', 'POST', { title: 'trip request', body: JSON.stringify(box) }); if (r.status !== 201) throw Error('이슈 ' + r.status); return (await r.json()).number; };
-  S.done = (rk, n) => post(rk, '/issues/' + n, 'PATCH', { state: 'closed' });
-  S.inbox = async (rk, key) => {
-    const r = await fetch(api('/issues?state=open&per_page=50&direction=asc'), { headers: head(rk), cache: 'no-store' }); if (!r.ok) return []; const out = [];
-    for (const x of await r.json()) if (x.title === 'trip request') try { const o = await S.open(JSON.parse(x.body), key); if (typeof o.md === 'string') out.push({ ...o, num: x.number }); } catch { } // 비밀번호로 잠기지 않은 글은 무시한다
-    return out;
-  };
-  /* 요청 키는 여행 데이터에 함께 들어가므로 코드와 데이터를 고칠 수 있는 키는 받지 않는다 */
-  S.checkRk = async t => {
-    if ((await post(t, '/git/blobs', 'POST', { content: 'x', encoding: 'utf-8' })).status === 201) return 'wide';
-    const r = await post(t, '/issues', 'POST', { title: 'trip key check', body: 'ok' }); if (r.status !== 201) return 'no'; await S.done(t, (await r.json()).number); return 'ok';
-  };
   S.check = async t => { const r = await fetch(api(''), { headers: head(t), cache: 'no-store' }); if (!r.ok) return false; return !!(await r.json()).permissions?.push; };
   root.Store = S; if (typeof module !== 'undefined') module.exports = S;
 })(typeof window !== 'undefined' ? window : globalThis);
