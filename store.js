@@ -116,7 +116,7 @@
   S.done = (rk, n) => post(rk, '/issues/' + n, 'PATCH', { state: 'closed' });
   S.inbox = async (rk, key) => {
     const r = await fetch(api('/issues?state=open&per_page=50&direction=asc'), { headers: head(rk), cache: 'no-store' }); if (!r.ok) return []; const out = [];
-    for (const x of await r.json()) if (x.title === 'trip request') try { const o = await S.open(JSON.parse(x.body), key); if (typeof o.md === 'string') out.push({ ...o, num: x.number }); } catch { } // 비밀번호로 잠기지 않은 글은 무시한다
+    for (const x of await r.json()) if (x.title === 'trip request') try { const o = await S.open(JSON.parse(x.body), key); if (typeof o.md === 'string' || o.pay) out.push({ ...o, num: x.number }); } catch { } // 비밀번호로 잠기지 않은 글은 무시한다
     return out;
   };
   /* 요청 키는 여행 데이터에 함께 들어가므로 코드와 데이터를 고칠 수 있는 키는 받지 않는다 */

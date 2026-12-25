@@ -63,8 +63,8 @@ let taking = false; const inbox = async () => {
   if (taking || !Store.token() || !D?.rk) return; taking = true;
   try {
     const L = await Store.inbox(D.rk, key); let n = 0;
-    for (const o of L) if (takeMd(o)) n++;
-    if (n) { toast(`요청함에 새 제안 ${n}건이 올라왔습니다.`); await publish(); }
+    let paid = 0; for (const o of L) if (o.pay) { if (Book.take(o)) paid++; } else if (takeMd(o)) n++;
+    if (n || paid) { toast(n ? `요청함에 새 제안 ${n}건이 올라왔습니다.` : `${D.people[1]}의 예약 기록 ${paid}건을 지출에 넣었습니다.`); await publish(); }
     if (!dirty()) for (const o of L) await Store.done(D.rk, o.num);
   } catch (e) { console.error(e); } taking = false;
 };
@@ -76,7 +76,7 @@ const enter = async (k, p) => {
   const t = await Store.open(p.box, k); key = k; salt = p.box.salt; base = t; sha = p.sha; D = clone(t); last = Date.now();
   try { const l = JSON.parse(localStorage.getItem('trip-local')); if (l?.salt === salt) { const o = await Store.open(l, k); D = clone(Store.fold(o.b, o.d, t)); } } catch { }
   try { sessionStorage.setItem('trip-key', JSON.stringify({ salt, k: await Store.exportKey(k) })); } catch { }
-  $('gate').remove(); $('app').hidden = false; calc(); status(); hooks.start(); if (p.badToken) setState('편집 키 확인 필요', true); else if (dirty()) save(); inbox(); if (!me()) askMe();
+  $('gate').remove(); $('app').hidden = false; calc(); status(); hooks.start(); if (p.badToken) setState('편집 키 확인 필요', true); else if (dirty()) save(); inbox(); if (!me()) askMe(); Book.flush();
 };
 let first = Store.pull(); first.catch(() => { });
 $('gf').onsubmit = async e => {
