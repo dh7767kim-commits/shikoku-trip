@@ -1,5 +1,3 @@
-/* 앱 파일을 저장해 두어 인터넷이 없어도 연다. 인터넷이 있으면 늘 새 파일을 먼저 받는다 */
-const C = 'trip-maker-1', F = ['./', 'style.css', 'engine.js', 'core.js', 'ai.js', 'view.js', 'pages.js', 'file.js', 'make.js', 'demo.json', 'manifest.webmanifest', 'icon-192.png', 'vendor/leaflet.css', 'vendor/leaflet.js', 'vendor/maplibre-gl.css', 'vendor/maplibre-gl.js', 'vendor/leaflet-maplibre-gl.js'];
-self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(F))); });
-self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('trip-maker-') && x !== C).map(x => caches.delete(x)))).then(() => self.clients.claim())));
-self.addEventListener('fetch', e => { const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin || !u.href.startsWith(self.registration.scope)) return; e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => { if (r.ok) { const c = r.clone(); e.waitUntil(caches.open(C).then(x => x.put(e.request, c))); } return r; }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || Response.error()))); });
+/* 예전 앱을 저장해 둔 기기에서 저장본을 지우고 물러난다. 새 앱의 저장본(다른 번호)은 건드리지 않는다 */
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', e => e.waitUntil(caches.delete('trip-maker-1').then(() => self.registration.unregister())));
