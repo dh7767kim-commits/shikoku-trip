@@ -1,5 +1,5 @@
 /* 일정 말고 다른 탭들: 이동·차량, 숙소, 예약, 지출, 관광·맛집, 쇼핑, 준비물 */
-const PAGES = [['plan', '일정·지도'], ['move', '이동·차량'], ['stay', '숙소'], ['book', '예약'], ['money', '지출·정산'], ['food', '관광·맛집'], ['shop', '쇼핑'], ['prep', '준비물']];
+const PAGES = [['plan', '일정·지도'], ['move', '이동·차량'], ['stay', '숙소'], ['book', '예약'], ['money', '지출·정산'], ['food', '관광·맛집'], ['shop', '쇼핑'], ['prep', '준비물'], ['req', '요청함']];
 const CAT = ['항공', '숙박', '렌터카', '교통', '식비', '입장·체험', '쇼핑', '기타'];
 let page = 'plan';
 const by = (a, id) => a.find(x => x.id === id), rm = (o, k, id) => o[k] = o[k].filter(x => x.id !== id);
@@ -31,7 +31,31 @@ const dl = L => `<dl class="dl">${L.map(([t, v, s, c]) => `<div><dt>${t}</dt><dd
 const stSel = (kind, id, v, L) => `<select class="sm" data-st="${kind}" data-id="${esc(id)}" aria-label="상태">${L.map(x => `<option ${x === (v || '') ? 'selected' : ''} value="${x}">${x || '-'}</option>`).join('')}</select>`;
 const gdir = (a, b, w) => `https://www.google.com/maps/dir/?api=1&origin=${a.la},${a.lo}&destination=${b.la},${b.lo}&travelmode=${w ? 'walking' : 'driving'}`;
 
+const RS = ['확인 전', '시키기', '보류', '반영됨'], RK = ['장소 추가', '장소 빼기', '시간·순서 변경', '숙소', '차량·이동', '쇼핑', '기타'];
+const reqs = () => D.req || [], rday = x => x.day === '' || x.day == null ? '전체 일정' : lab(days[+x.day]);
+/* 고른 요청을 Claude에게 붙여 넣을 명령문으로 만든다 */
+const command = L => {
+  const T = i => `${lab(days[i])} (id 순서 ${i + 1}일차) 숙박 ${days[i].to.n}\n` + sims[i].rows.map(r => `  ${hm(r.st)}~${hm(r.en)} ${r.s.n}`).join('\n');
+  const ds = [...new Set(L.filter(x => x.day !== '' && x.day != null).map(x => +x.day))].sort((a, b) => a - b);
+  return `${S0()} 저장소의 여행 일정을 고쳐줘. CLAUDE.md에 적힌 순서대로 하면 돼.
+아래는 내가 확인하고 승인한 요청이야. 다른 내용은 바꾸지 마.
+
+${L.map((x, i) => `${i + 1}. [${x.id}] ${rday(x)}, ${x.kind}\n   요청: ${x.n.replace(/\n/g, '\n   ')}${x.why ? `\n   조건: ${x.why.replace(/\n/g, '\n   ')}` : ''}`).join('\n')}
+
+- 새 장소는 실제로 있는 곳인지, 위치와 영업시간, 휴무일을 검색해서 확인해줘.
+- 운전시간, 영업시간, 음주운전 검사를 통과하게 순서를 맞춰줘. 안 되면 바꾸지 말고 이유와 대안을 알려줘.
+- 저장한 뒤 바뀐 시각과 비용을 요약하고, 각 요청의 상태와 답변을 적어줘.${ds.length ? '\n\n지금 일정\n' + ds.map(T).join('\n') : ''}`;
+};
 const V = {
+  req() {
+    const L = reqs(), n = s => L.filter(x => x.status === s).length, go = L.filter(x => x.status === '시키기'), only = !Store.token();
+    const row = x => `<div class="rq"><div class="rh"><b>${esc(x.kind)}, ${esc(rday(x))}</b><span class="sub">${esc(D.people[+x.who] ?? '')} ${esc(x.date || '')}</span></div><p class="rt">${esc(x.n)}</p>${x.why ? `<p class="sub rt">조건: ${esc(x.why)}</p>` : ''}${x.reply ? `<p class="rt ok">Claude 답변: ${esc(x.reply)}</p>` : ''}<div class="bar">${stSel('req', x.id, x.status, RS)} ${ed('req', x.id)} ${only ? btn('reqcopy', '친구에게 보낼 글로 복사', x.id, 'ed') : ''}</div></div>`;
+    return head('요청함', '바꾸고 싶은 것을 적어 두면 확인한 뒤 골라서 Claude에게 시킵니다. 여기에 적는 것만으로는 일정이 바뀌지 않습니다.', btn('reqadd', '요청 적기', '', 'pri')) +
+      (only ? '<p class="warn">이 기기에는 편집 키가 없어 요청이 다른 사람에게 보이지 않습니다. 오른쪽 위 버튼에서 키를 넣거나, 적은 요청을 복사해 메신저로 보내세요.</p>' : '') +
+      `<section><h2>확인할 요청 ${n('확인 전')}건</h2><p class="lead">시킬 것은 상태를 시키기로 바꾸세요. 고치기로 내용을 다듬을 수 있습니다.</p>${L.filter(x => x.status === '확인 전').map(row).join('') || '<p class="sub">새 요청이 없습니다.</p>'}</section>
+      <section><h2>Claude에게 시킬 명령 ${go.length}건</h2>${go.length ? `${go.map(row).join('')}<label for="cmd" style="margin-top:16px">Claude Code에 그대로 붙여 넣으세요</label><textarea id="cmd" readonly>${esc(command(go))}</textarea><div class="bar">${btn('cmdcopy', '명령 복사', '', 'pri')}${link('https://claude.ai/code', 'Claude Code 열기')}</div>` : '<p class="sub">시키기로 바꾼 요청이 여기에 명령문 하나로 모입니다.</p>'}</section>
+      ${['보류', '반영됨'].map(s => n(s) ? `<details><summary>${s} ${n(s)}건</summary>${L.filter(x => x.status === s).map(row).join('')}</details>` : '').join('')}`;
+  },
   move() {
     const f = fuel(), c = carNow(), tot = carSum(c) + f.yen, cap = D.car.cap, ok = tot <= cap;
     return head('이동과 차량', `렌터카와 기름값을 합쳐 ${yen(cap)} 안에서 맞춥니다. 일정이 바뀌면 거리와 기름값도 다시 계산됩니다.`) +
@@ -98,6 +122,7 @@ const pickFor = (s, m) => { const c = Resolve.hotel(D, s.id); return (m[s.id] &&
 /* ---------- 입력 ---------- */
 const P2 = () => [['0', D.people[0]], ['1', D.people[1]]], same = a => a.map(x => [x, x]);
 const F = {
+  req: () => [['who', '누가', 'sel', P2()], ['kind', '무엇을', 'sel', same(RK)], ['day', '언제', 'sel', [['', '전체 일정'], ...days.map((d, i) => [i, lab(d) + ' ' + d.area])]], ['date', '적은 날', 'date'], ['n', '요청 내용*', 'area'], ['why', '조건이나 이유', 'area']],
   exp: () => [['n', '항목*', 'text', 'full'], ['amt', '금액*', 'num'], ['cur', '통화', 'sel', [['yen', '엔'], ['won', '원']]], ['payer', '낸 사람', 'sel', P2()], ['share', '누구 몫', 'sel', [['both', '반반'], ...P2()]], ['cat', '분류', 'sel', same(CAT)], ['date', '날짜', 'date'], ['memo', '메모', 'area']],
   book: () => [['n', '예약 이름*', 'text', 'full'], ['when', '날짜', 'text'], ['due', '언제까지', 'text'], ['note', '메모', 'area'], ['url', '링크', 'url']],
   shop: () => [['n', '살 것*', 'text', 'full'], ['yen', '예상 금액(엔)', 'num'], ['tag', '분류*', 'text'], ['where', '어디서', 'text'], ['who', '누가', 'sel', [['both', '함께'], ...P2()]], ['note', '메모', 'area']],
@@ -108,7 +133,7 @@ const F = {
   hotel: () => [['n', '이름*', 'text', 'full'], ['ja', '일본어 이름', 'text', 'full'], ['yen', '1박 요금 2인(엔)*', 'num'], ['park', '주차 1박(엔)', 'num'], ['meal', '식사', 'sel', [[0, '없음'], [1, '아침'], [2, '저녁·아침']]], ['type', '종류', 'sel', [['biz', '호텔'], ['ryokan', '료칸 (저녁 포함)']]], ['la', '위도*', 'num'], ['lo', '경도*', 'num'], ['note', '메모', 'area'], ['url', '예약 링크', 'url']]
 };
 const today = () => { const d = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10); return days.some(x => x.date === d) ? d : ''; };
-const listForm = (k, id, title, blank = {}) => { const o = id ? by(D[k], id) : blank; form(id ? title + ' 고치기' : title + ' 추가', F[k](), o, r => edit(D => { id ? Object.assign(by(D[k], id), r) : D[k].push({ id: uid(k[0]), done: 0, ...blank, ...r }); }), id && (() => edit(D => rm(D, k, id), '지웠습니다.'))); };
+const listForm = (k, id, title, blank = {}) => { const o = id ? by(D[k], id) : blank;  form(id ? title + ' 고치기' : title + ' 추가', F[k](), o, r => edit(D => { if (k === 'req') try { localStorage.setItem('trip-who', r.who); } catch { } id ? Object.assign(by(D[k], id), r) : (D[k] ||= []).push({ id: uid(k[0]), done: 0, ...blank, ...r }); }), id && (() => edit(D => rm(D, k, id), '지웠습니다.'))); };
 const hotelForm = (sid, id) => { const s = by(D.stays, sid), o = id ? by(s.opts, id) : { type: 'biz', park: 0, meal: 0, la: Resolve.hotel(D, sid).la, lo: Resolve.hotel(D, sid).lo };
   form(id ? '숙소 고치기' : `${s.label} 후보 추가`, F.hotel(), o, r => { if (!(r.la > 32.6 && r.la < 34.45 && r.lo > 131.9 && r.lo < 134.9)) return toast('시코쿠 안의 위도·경도가 필요합니다. 저장하지 않았습니다.'); r.meal = +r.meal; edit(D => { const s = by(D.stays, sid); id ? Object.assign(by(s.opts, id), r) : s.opts.push({ id: uid('h'), ...r }); }); }, id && s.opts.length > 1 && (() => edit(D => { const s = by(D.stays, sid); rm(s, 'opts', id); if (s.sel === id) s.sel = (s.opts.find(o => o.type !== 'ryokan') || s.opts[0]).id; }, '지웠습니다.'))); };
 const stopForm = (i, s) => {
@@ -118,7 +143,11 @@ const stopForm = (i, s) => {
 const rm2 = (D, i, id) => D.plan[i] = D.plan[i].filter(x => x.id !== id);
 const stopSet = (i, id, r) => edit(D => { const v = Resolve.plan(D); v[i] = v[i].map(s => s.id === id ? { ...s, ...r } : s); D.plan = Resolve.back(D, v); });
 const two = f => b => { const [x, y] = b.dataset.id.split('|'); f(x, y); };
+const copyText = (t, m) => (navigator.clipboard?.writeText(t) ?? Promise.reject()).then(() => toast(m), () => { const c = $('cmd'); if (c) { c.focus(); c.select(); } toast('자동 복사가 막혀 있습니다. 글을 길게 눌러 복사해 주세요.'); });
 Object.assign(act, {
+  req: b => listForm('req', b.dataset.id, '요청'), reqadd: b => { let w = '0'; try { w = localStorage.getItem('trip-who') || '0'; } catch { } listForm('req', '', '요청', { who: w, kind: RK[0], day: b.dataset.id ?? '', status: '확인 전', date: new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10) }); },
+  cmdcopy: () => copyText($('cmd').value, 'Claude에게 시킬 명령을 복사했습니다.'),
+  reqcopy: b => { const x = by(reqs(), b.dataset.id); copyText(`[여행 일정 요청] ${rday(x)}, ${x.kind}\n${x.n}${x.why ? '\n조건: ' + x.why : ''}`, '복사했습니다. 메신저에 붙여 넣으세요.'); },
   exp: b => listForm('exp', b.dataset.id, '지출'), expadd: () => listForm('exp', '', '지출', { cur: 'yen', payer: '0', share: 'both', cat: '식비', date: today() }),
   book: b => listForm('book', b.dataset.id, '예약'), bookadd: () => listForm('book', '', '예약', { status: '미예약' }),
   shop: b => listForm('shop', b.dataset.id, '살 것'), shopadd: () => listForm('shop', '', '살 것', { tag: '돈키', who: 'both' }),
@@ -141,13 +170,13 @@ $('page').addEventListener('change', e => {
   else if (d.hotel) { const [s, o] = d.hotel.split('|'); edit(D => by(D.stays, s).sel = o, '숙소를 바꿨습니다.'); }
   else if (d.car) edit(D => D.car.sel = d.car, '렌터카를 바꿨습니다.');
   else if (d.st === 'stop') { const [i, id] = d.id.split('|'); stopSet(+i, id, { st: t.value }); }
-  else if (d.st) edit(D => { by(d.st === 'stay' ? D.stays : D.book, d.id)[d.st === 'stay' ? 'st' : 'status'] = t.value; });
+  else if (d.st) edit(D => { by({ stay: D.stays, book: D.book, req: D.req }[d.st], d.id)[d.st === 'stay' ? 'st' : 'status'] = t.value; });
 });
 $('page').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) { const [i, id] = b.dataset.open.split('|'); history.pushState(null, '', '#day-' + (+i + 1)); page = 'plan'; frame(); Sched.openAt(+i, id); } });
 
 /* ---------- 화면 전환 ---------- */
 const frame = () => {
-  $('title').textContent = D.title; $('nav').innerHTML = PAGES.map(([k, n]) => `<a href="#${k}" ${k === page ? 'aria-current="page"' : ''}>${n}</a>`).join('');
+  $('title').textContent = D.title; $('nav').innerHTML = PAGES.map(([k, n]) => `<a href="#${k}" ${k === page ? 'aria-current="page"' : ''}>${n}${k === 'req' && reqs().some(x => x.status === '확인 전') ? ' ' + reqs().filter(x => x.status === '확인 전').length : ''}</a>`).join('');
   $('sched').hidden = page !== 'plan'; $('page').hidden = page === 'plan';
   const n = $('nav'), c = n.querySelector('[aria-current]'); if (c) n.scrollLeft = c.offsetLeft - n.offsetLeft - n.clientWidth / 2 + c.clientWidth / 2;
 };
