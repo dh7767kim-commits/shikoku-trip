@@ -1,0 +1,166 @@
+/* 일정 말고 다른 탭들: 이동·차량, 숙소, 예약, 지출, 관광·맛집, 쇼핑, 준비물 */
+const PAGES = [['plan', '일정·지도'], ['move', '이동·차량'], ['stay', '숙소'], ['book', '예약'], ['money', '지출·정산'], ['food', '관광·맛집'], ['shop', '쇼핑'], ['prep', '준비물']];
+const CAT = ['항공', '숙박', '렌터카', '교통', '식비', '입장·체험', '쇼핑', '기타'];
+let page = 'plan';
+const by = (a, id) => a.find(x => x.id === id), rm = (o, k, id) => o[k] = o[k].filter(x => x.id !== id);
+const toWon = y => y * D.rate / 100;
+const carNow = () => by(D.car.opts, D.car.sel) || D.car.opts[0];
+const kmAll = () => sims.reduce((a, s) => a + [...s.rows.map(r => r.leg), s.last].reduce((b, l) => b + (l.mode === 'car' ? l.km : 0), 0), 0);
+const fuel = () => { const km = kmAll() * (1 + D.car.margin / 100); return { km, l: km / D.car.kml, yen: km / D.car.kml * D.car.gas }; };
+const carSum = c => c.items.reduce((a, x) => a + (x.yen || 0), 0);
+const optSum = (s, o) => (o.yen + (o.park || 0)) * s.nights;
+/* 예상 비용(2인, 엔). 항공은 원화로 따로 */
+const budget = () => {
+  const b = Object.fromEntries(CAT.map(c => [c, 0])); b['항공'] = (D.air || 0) / D.rate * 100;
+  D.stays.forEach(s => b['숙박'] += optSum(s, Resolve.hotel(D, s.id))); b['렌터카'] = carSum(carNow()) + fuel().yen;
+  D.extra.forEach(x => b[CAT.includes(x.cat) ? x.cat : '기타'] += x.yen || 0);
+  plan.flat().forEach(s => { b[s.k === 'food' ? '식비' : s.k === 'move' ? '교통' : '입장·체험'] += s.yen || 0; b['식비'] += s.food || 0; });
+  b['쇼핑'] = D.shop.reduce((a, x) => a + (x.yen || 0), 0); return b;
+};
+const expYen = x => x.cur === 'won' ? x.amt / D.rate * 100 : x.amt;
+const expWon = x => x.cur === 'won' ? x.amt : toWon(x.amt);
+/* 사람별: 낸 돈, 쓴 돈, 정산액 */
+const settle = () => {
+  const paid = [0, 0], own = [0, 0]; D.exp.forEach(x => { const w = expWon(x); paid[+x.payer] += w; if (x.share === 'both') { own[0] += w / 2; own[1] += w / 2; } else own[+x.share] += w; });
+  return { paid, own, net: paid[0] - own[0] };
+};
+const head = (t, lead, btn = '') => `<div class="ph"><div><h2>${t}</h2><p class="lead" style="margin:0">${lead}</p></div>${btn}</div>`;
+const btn = (a, t, id = '', c = '') => `<button class="${c}" data-a="${a}" data-id="${esc(id)}">${t}</button>`;
+const ed = (a, id) => btn(a, '고치기', id, 'ed');
+const dl = L => `<dl class="dl">${L.map(([t, v, s, c]) => `<div><dt>${t}</dt><dd class="${c || ''}">${v}${s ? `<small>${s}</small>` : ''}</dd></div>`).join('')}</dl>`;
+const stSel = (kind, id, v, L) => `<select class="sm" data-st="${kind}" data-id="${esc(id)}" aria-label="상태">${L.map(x => `<option ${x === (v || '') ? 'selected' : ''} value="${x}">${x || '-'}</option>`).join('')}</select>`;
+const gdir = (a, b, w) => `https://www.google.com/maps/dir/?api=1&origin=${a.la},${a.lo}&destination=${b.la},${b.lo}&travelmode=${w ? 'walking' : 'driving'}`;
+
+const V = {
+  move() {
+    const f = fuel(), c = carNow(), tot = carSum(c) + f.yen, cap = D.car.cap, ok = tot <= cap;
+    return head('이동과 차량', `렌터카와 기름값을 합쳐 ${yen(cap)} 안에서 맞춥니다. 일정이 바뀌면 거리와 기름값도 다시 계산됩니다.`) +
+      dl([['렌터카 + 주유', yen(tot), ok ? `상한까지 ${yen(cap - tot)} 남음` : `상한보다 ${yen(tot - cap)} 초과`, ok ? 'ok' : 'no2'], ['운전 거리', Math.round(kmAll()).toLocaleString() + 'km', `여유 ${D.car.margin}% 더해 ${Math.round(f.km).toLocaleString()}km로 계산`], ['주유', yen(f.yen), `${f.l.toFixed(0)}L, 연비 ${D.car.kml}km/L, 1L ${yen(D.car.gas)}`], ['운전 시간', dur(sims.reduce((a, s) => a + s.drive, 0)), '두 사람이 나눠 운전']]) +
+      `<p>${btn('carcfg', '연비·기름값·상한 고치기', '', 'ed')}</p>
+      <section><h2>렌터카 고르기</h2><p class="lead">고르면 첫날 인수 방법과 동선, 비용이 함께 바뀝니다. 표시 요금은 최저가 기준이라 예약할 때 확정됩니다.</p>${D.car.opts.map(o => { const t = carSum(o), on = o.id === c.id; return `<div class="sty"><div class="opt ${on ? 'on' : ''}"><input type="radio" name="car" id="car-${o.id}" data-car="${o.id}" ${on ? 'checked' : ''}><label for="car-${o.id}">${esc(o.n)}</label><b class="nu">${yen(t)}</b><p class="sub">${esc(o.note)}<br>전화 ${esc(o.tel)}. ${link(o.url, '홈페이지')}</p></div><table><tbody>${o.items.map(x => `<tr><td>${esc(x.n)}</td><td class="nu">${yen(x.yen)}</td><td class="nu">${ed('caritem', o.id + '|' + x.id)}</td></tr>`).join('')}</tbody></table><div class="bar">${btn('caradd', '항목 추가', o.id, 'ed')}</div></div>`; }).join('')}</section>
+      <section><h2>예약 전에 전화로 확인할 것</h2>${D.car.ask.map(x => ck('ask', x)).join('')}</section>
+      <section><h2>날짜별 이동</h2>${days.map((d, i) => { let p = d.from, t = d.start; const R = [...sims[i].rows, ...(sims[i].last.mode !== 'stay' ? [{ s: d.to, leg: sims[i].last, arr: sims[i].end }] : [])].map(r => { const a = p, go = t; p = r.s; t = r.en; return r.leg.mode === 'stay' ? '' : `<tr><td class="nw">${hm(go)}</td><td>${esc(a.n)} → ${esc(r.s.n)}</td><td class="nw">${MODE[r.leg.mode]}</td><td class="nu">${r.leg.km.toFixed(1)}km</td><td class="nu">${dur(r.leg.min)}</td><td class="nw">${link(gdir(a, r.s, r.leg.mode === 'walk'), '길찾기')}</td></tr>`; }).join(''); return `<details ${i < 2 ? 'open' : ''}><summary>${lab(d)} ${esc(d.t)}, ${Math.round(sims[i].km)}km</summary><div class="tb"><table><thead><tr><th>출발</th><th>구간</th><th>수단</th><th class="nu">거리</th><th class="nu">시간</th><th></th></tr></thead><tbody>${R}</tbody></table></div></details>`; }).join('')}</section>`;
+  },
+  stay() {
+    const tot = D.stays.reduce((a, s) => a + optSum(s, Resolve.hotel(D, s.id)), 0), PR = presets();
+    return head('숙소', '깔끔한 비즈니스호텔 1인실 2개가 기본입니다. 고른 숙소에 맞춰 지도, 저녁 식사, 비용이 함께 바뀝니다. 요금은 2명 합계 추정이라 날짜를 넣고 다시 확인하세요.') +
+      dl([['9박 합계 (2인, 주차 포함)', yen(tot), won(toWon(tot))], ['1인', won(toWon(tot) / 2), `1박 평균 ${won(toWon(tot) / 2 / 9)}`], ['예약 완료', D.stays.filter(s => s.st === '예약완료').length + ' / ' + D.stays.length]]) +
+      D.stays.map(s => `<div class="sty"><div class="ph" style="margin:0"><h3>${esc(s.label)} ${esc(s.area)}, ${s.nights}박</h3><span>${stSel('stay', s.id, s.st, ['미예약', '예약완료', '결제완료'])} ${btn('payhotel', '결제 기록', s.id, 'ed')}</span></div>${s.opts.map(o => { const on = Resolve.hotel(D, s.id) === o, r = s.id + '-' + o.id; return `<div class="opt ${on ? 'on' : ''}"><input type="radio" name="${s.id}" id="${r}" data-hotel="${s.id}|${o.id}" ${on ? 'checked' : ''}><label for="${r}">${esc(o.n)}${o.type === 'ryokan' ? ' <span class="tag">객실 노천탕</span>' : ''}</label><span class="nu"><b>${yen(o.yen)}</b> /박</span><p class="sub">${esc(o.note)}. ${['식사 없음', '아침 포함', '저녁·아침 포함'][o.meal || 0]}, 주차 ${o.park ? yen(o.park) : '무료'}</p><p class="bar">${link(o.url, '예약 페이지')} ${link('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(o.ja), '지도')} ${ed('hotel', s.id + '|' + o.id)}</p></div>`; }).join('')}<div class="bar">${btn('hoteladd', '후보 추가', s.id, 'ed')}</div></div>`).join('') +
+      `<section><h2>료칸으로 바꿔 본다면</h2><p class="lead">온천은 일정에서 뺐습니다. 아래는 객실에 노천탕이 딸린 곳만 고른 별도 안입니다. 료칸 숙박비 상한은 2박 기준 1인 80만원으로 비교했습니다.</p><div class="tb"><table class="st"><thead><tr><th>안</th><th class="nu">료칸 숙박비 1인</th><th class="nu">전체 숙박비 1인</th><th class="nu">지금보다</th><th></th></tr></thead><tbody>${PR.map((p, i) => `<tr><td class="full"><b>${esc(p.n)}</b><br><span class="sub">${esc(p.d)}</span></td><td class="nu">${p.ry ? won(p.ry) : '-'}${p.ry ? `<br><span class="${p.ry <= 800000 ? 'ok' : 'no2'}">${p.ry <= 800000 ? '80만원 이내' : '80만원 초과'}</span>` : ''}</td><td class="nu">${won(p.all)}</td><td class="nu">${p.diff ? (p.diff > 0 ? '+' : '-') + won(Math.abs(p.diff)) : '같음'}</td><td class="nu">${btn('preset', '적용', i, 'ed')}</td></tr>`).join('')}</tbody></table></div><p class="lead" style="margin-top:12px">${esc(D.ryNote)}</p></section>`;
+  },
+  book() {
+    const L = ['미예약', '확인 필요', '예약완료', '결제완료'], n = D.book.filter(b => /완료/.test(b.status)).length;
+    return head('예약', `${D.book.length}건 중 ${n}건 끝났습니다. 예약번호와 여권 정보는 여기에 적지 마세요.`, btn('bookadd', '예약 추가', '', 'pri')) +
+      `<div class="tb"><table class="st"><thead><tr><th>날짜</th><th>예약</th><th>언제까지</th><th>상태</th><th></th></tr></thead><tbody>${D.book.map(b => `<tr><td class="nw sub">${esc(b.when)}</td><td class="full"><b>${esc(b.n)}</b><br><span class="sub">${esc(b.note)}</span> ${link(b.url, '예약 페이지')}</td><td class="nw">${esc(b.due)}</td><td>${stSel('book', b.id, b.status, L)}</td><td class="nu">${ed('book', b.id)}</td></tr>`).join('')}</tbody></table></div>`;
+  },
+  money() {
+    const s = settle(), b = budget(), real = Object.fromEntries(CAT.map(c => [c, 0])); D.exp.forEach(x => real[CAT.includes(x.cat) ? x.cat : '기타'] += expYen(x));
+    const tb = CAT.reduce((a, c) => a + b[c], 0), tr = CAT.reduce((a, c) => a + real[c], 0), [A, B] = D.people, n = Math.round(Math.abs(s.net));
+    const byDay = {}; D.exp.forEach(x => { const k = x.date || '날짜 없음'; (byDay[k] ||= [0, 0]); const w = expWon(x); x.share === 'both' ? (byDay[k][0] += w / 2, byDay[k][1] += w / 2) : byDay[k][+x.share] += w; });
+    return head('지출과 정산', '쓴 돈을 적으면 사람별 사용액과 서로 보낼 돈이 바로 계산됩니다.', btn('expadd', '지출 적기', '', 'pri')) +
+      `<div class="settle">${n < 1 ? '지금은 서로 보낼 돈이 없습니다' : s.net > 0 ? `${esc(B)} → ${esc(A)} ${won(n)}` : `${esc(A)} → ${esc(B)} ${won(n)}`}<small>100엔 = ${D.rate}원 기준 ${btn('cfg', '이름·환율·항공권', '', 'ed')}</small></div>
+      <section><h2>사람별 사용액</h2><div class="tb"><table><thead><tr><th></th>${D.people.map(p => `<th class="nu">${esc(p)}</th>`).join('')}<th class="nu">합계</th></tr></thead><tbody><tr><td>쓴 돈 (자기 몫)</td>${s.own.map(x => `<td class="nu"><b>${won(x)}</b></td>`).join('')}<td class="nu">${won(s.own[0] + s.own[1])}</td></tr><tr><td>실제로 낸 돈</td>${s.paid.map(x => `<td class="nu">${won(x)}</td>`).join('')}<td class="nu">${won(s.paid[0] + s.paid[1])}</td></tr>${CAT.filter(c => real[c]).map(c => { const v = [0, 0]; D.exp.filter(x => (CAT.includes(x.cat) ? x.cat : '기타') === c).forEach(x => { const w = expWon(x); x.share === 'both' ? (v[0] += w / 2, v[1] += w / 2) : v[+x.share] += w; }); return `<tr><td class="sub">${c}</td>${v.map(x => `<td class="nu sub">${won(x)}</td>`).join('')}<td class="nu sub">${won(v[0] + v[1])}</td></tr>`; }).join('')}</tbody></table></div></section>
+      <section><h2>지출 내역</h2>${D.exp.length ? `<div class="tb"><table class="st"><thead><tr><th>날짜</th><th>항목</th><th class="nu">금액</th><th>낸 사람</th><th>누구 몫</th><th></th></tr></thead><tbody>${[...D.exp].sort((a, b) => (a.date || '9').localeCompare(b.date || '9')).map(x => `<tr><td class="nw sub">${esc([x.date && x.date.slice(5).replace('-', '/'), x.cat].filter(Boolean).join(' '))}</td><td class="full"><b>${esc(x.n)}</b>${x.memo ? `<br><span class="sub">${esc(x.memo)}</span>` : ''}</td><td class="nu">${x.cur === 'won' ? won(x.amt) : yen(x.amt)}<br><span class="sub">${x.cur === 'won' ? yen(expYen(x)) : won(expWon(x))}</span></td><td>${esc(D.people[x.payer])} 냄</td><td>${x.share === 'both' ? '반반' : esc(D.people[x.share]) + ' 몫'}</td><td class="nu">${ed('exp', x.id)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="lead">아직 적은 지출이 없습니다. 항공권부터 적어 두면 정산이 편합니다.</p>'}</section>
+      ${Object.keys(byDay).length ? `<section><h2>날짜별</h2><div class="tb"><table><thead><tr><th>날짜</th>${D.people.map(p => `<th class="nu">${esc(p)}</th>`).join('')}<th class="nu">합계</th></tr></thead><tbody>${Object.keys(byDay).sort().map(k => `<tr><td>${esc(k)}</td>${byDay[k].map(x => `<td class="nu">${won(x)}</td>`).join('')}<td class="nu">${won(byDay[k][0] + byDay[k][1])}</td></tr>`).join('')}</tbody></table></div></section>` : ''}
+      <section><h2>예산과 비교</h2><p class="lead">예상은 지금 고른 숙소, 차량, 일정, 쇼핑 목록에서 계산합니다.${D.air ? '' : ' 항공권 값은 아직 넣지 않았습니다.'}</p><div class="tb"><table><thead><tr><th>분류</th><th class="nu">예상 2인</th><th class="nu">예상 1인</th><th class="nu">실제 2인</th></tr></thead><tbody>${CAT.filter(c => b[c] || real[c]).map(c => `<tr><td>${c}</td><td class="nu">${yen(b[c])}</td><td class="nu">${won(toWon(b[c]) / 2)}</td><td class="nu">${real[c] ? yen(real[c]) : '-'}</td></tr>`).join('')}</tbody><tfoot><tr><td>합계</td><td class="nu">${yen(tb)}</td><td class="nu">${won(toWon(tb) / 2)}</td><td class="nu">${tr ? yen(tr) : '-'}</td></tr></tfoot></table></div>
+      <details><summary>통행료·주차·간식 예상 고치기</summary><table><tbody>${D.extra.map(x => `<tr><td>${esc(x.n)}</td><td class="nu">${yen(x.yen)}</td><td class="nu">${ed('extra', x.id)}</td></tr>`).join('')}</tbody></table><div class="bar">${btn('extraadd', '항목 추가', '', 'ed')}</div></details></section>`;
+  },
+  food() {
+    const all = plan.flatMap((p, i) => p.filter(s => !['stay', 'move'].includes(s.k)).map(s => ({ s, i, r: sims[i].rows.find(r => r.s.id === s.id) })));
+    const closed = (s, d) => (s.off || []).includes(d.dow) || (s.shut || []).includes(d.date) || (s.dates?.length && !s.dates.includes(d.date));
+    const G = [['맛집', ['food']], ['신사·절', ['shrine']], ['관광·문화', ['sight', 'culture']], ['쇼핑', ['shop']]];
+    const lim = all.filter(x => x.s.off?.length || x.s.shut?.length || x.s.dates?.length);
+    return head('관광과 맛집', '이름을 누르면 일정에서 그 장소를 열어 시간을 바꿀 수 있습니다. 새 장소는 일정 탭에서 추가합니다.', btn('goadd', '새 장소 추가', '', 'pri')) +
+      G.map(([g, k]) => `<section><h2>${g}</h2><div class="tb"><table class="st"><thead><tr><th>날짜</th><th>장소</th><th>영업</th><th class="nu">2인</th><th>예약</th><th></th></tr></thead><tbody>${all.filter(x => k.includes(x.s.k)).map(({ s, i, r }) => `<tr><td class="nw sub">${lab(days[i])} ${r ? hm(r.st) : ''}</td><td class="full"><button class="lk" data-open="${i}|${esc(s.id)}">${esc(s.n)}</button>${s.must ? ' <span class="tag">꼭</span>' : ''} <span class="sub">${esc(s.ja)}</span><br><span class="sub">${esc([s.menu, s.note].filter(Boolean).join('. '))}</span></td><td class="nw sub">${s.open != null || s.close != null ? `${s.open != null ? hm(s.open) : ''}~${s.close != null ? hm(s.close) : ''}` : ''}</td><td class="nu">${s.yen ? yen(s.yen) : ''}</td><td>${stSel('stop', i + '|' + s.id, s.st, ST)}</td><td class="nu">${ed('stop', i + '|' + s.id)}</td></tr>`).join('')}</tbody></table></div></section>`).join('') +
+      `<section><h2>쉬는 날 확인</h2><p class="lead">가는 날을 검게, 쉬는 날에 겹치면 붉게 표시합니다.</p><div class="tb"><table class="mx"><thead><tr><th>장소</th>${days.map(d => `<th>${+d.date.slice(8)}<br>${WK[d.dow]}</th>`).join('')}</tr></thead><tbody>${lim.map(({ s, i }) => `<tr><td>${esc(s.n)}</td>${days.map((d, j) => { const c = closed(s, d); return `<td class="${j === i ? 'v' + (c ? ' b' : '') : c ? 'x' : ''}">${j === i ? '감' : c ? '휴' : ''}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div></section>`;
+  },
+  shop() {
+    const t = D.shop.reduce((a, x) => a + (x.yen || 0), 0), dq = D.shop.filter(x => /돈키/.test(x.where)).reduce((a, x) => a + (x.yen || 0), 0), G = [...new Set(D.shop.map(x => x.tag))];
+    const who = x => x.who === 'both' ? '함께' : D.people[+x.who];
+    return head('쇼핑', '살 것, 카드 혜택, 돈키호테, 이온몰, 면세를 모았습니다.', btn('shopadd', '살 것 추가', '', 'pri')) +
+      dl([['예상 합계', yen(t), won(toWon(t))], ['돈키호테에서 살 것', yen(dq), dq >= 33000 ? '7% 쿠폰 구간' : dq >= 11000 ? `5% 쿠폰 구간, 7%까지 ${yen(33000 - dq)}` : `5% 쿠폰까지 ${yen(11000 - dq)}`], ['산 것', D.shop.filter(x => x.done).length + ' / ' + D.shop.length]]) +
+      `<section><h2>쇼핑 리스트</h2>${G.map(g => `<h3 style="margin-top:14px">${esc(g)}</h3><div class="tb"><table class="st"><tbody>${D.shop.filter(x => x.tag === g).map(x => `<tr class="${x.done ? 'done' : ''}"><td class="gr"><label style="display:flex;gap:10px;font-size:16px;color:inherit"><input type="checkbox" style="flex:none" data-ck="shop|${x.id}" ${x.done ? 'checked' : ''}><span><b>${esc(x.n)}</b><br><span class="sub">${esc([x.where, who(x), x.note].filter(Boolean).join('. '))}</span></span></label></td><td class="nu">${yen(x.yen)}<br>${ed('shop', x.id)}</td></tr>`).join('')}</tbody></table></div>`).join('')}</section>` +
+      D.info.map(g => `<section><h2>${esc(g.t)}</h2><p class="lead">${esc(g.lead)}</p><div class="tb"><table class="st"><tbody>${g.rows.map(r => `<tr><td class="full" style="width:24%"><b>${esc(r.n)}</b><br><span class="${r.st === '확정' ? 'ok' : 'no2'}" style="font-size:14px">${r.st === '확정' ? '확인됨' : '다시 확인'}</span></td><td class="full">${esc(r.a)}<br><span class="sub">${esc(r.c)}</span> ${link(r.url, '출처')}</td><td class="nu">${ed('info', g.id + '|' + r.id)}</td></tr>`).join('')}</tbody></table></div><div class="bar">${btn('infoadd', '줄 추가', g.id, 'ed')}</div></section>`).join('') + '<p class="sub" style="margin-top:20px">2026년 12월 25일에 검색으로 확인한 내용입니다. 출발 직전에 다시 확인하세요.</p>';
+  },
+  prep() {
+    const G = [...new Set(D.pack.map(x => x.g))];
+    return head('준비물과 할 일', `${D.pack.filter(x => x.done).length} / ${D.pack.length} 끝났습니다.`, btn('packadd', '항목 추가', '', 'pri')) + `<div class="cols">${G.map(g => `<div><h3>${esc(g)}</h3>${D.pack.filter(x => x.g === g).map(x => ck('pack', x, 1)).join('')}</div>`).join('')}</div>`;
+  }
+};
+const ck = (k, x, e) => `<div class="ck"><input type="checkbox" id="${k}-${x.id}" data-ck="${k}|${x.id}" ${x.done ? 'checked' : ''}><label for="${k}-${x.id}">${esc(x.n)}</label>${e ? ed(k, x.id) : ''}</div>`;
+/* 료칸 조합 비교 */
+const presets = () => {
+  const now = D.stays.reduce((a, s) => a + optSum(s, Resolve.hotel(D, s.id)), 0);
+  return D.ryokan.map(({ n, d, m }) => { let all = 0, ry = 0; D.stays.forEach(s => { const o = pickFor(s, m), v = optSum(s, o); all += v; if (o.type === 'ryokan') ry += v; }); return { n, d, m, all: toWon(all) / 2, ry: toWon(ry) / 2, diff: Math.round(toWon(all - now) / 2) }; });
+};
+const pickFor = (s, m) => { const c = Resolve.hotel(D, s.id); return (m[s.id] && by(s.opts, m[s.id])) || (c.type === 'ryokan' ? s.opts.find(o => o.type !== 'ryokan') : c); };
+
+/* ---------- 입력 ---------- */
+const P2 = () => [['0', D.people[0]], ['1', D.people[1]]], same = a => a.map(x => [x, x]);
+const F = {
+  exp: () => [['n', '항목*', 'text', 'full'], ['amt', '금액*', 'num'], ['cur', '통화', 'sel', [['yen', '엔'], ['won', '원']]], ['payer', '낸 사람', 'sel', P2()], ['share', '누구 몫', 'sel', [['both', '반반'], ...P2()]], ['cat', '분류', 'sel', same(CAT)], ['date', '날짜', 'date'], ['memo', '메모', 'area']],
+  book: () => [['n', '예약 이름*', 'text', 'full'], ['when', '날짜', 'text'], ['due', '언제까지', 'text'], ['note', '메모', 'area'], ['url', '링크', 'url']],
+  shop: () => [['n', '살 것*', 'text', 'full'], ['yen', '예상 금액(엔)', 'num'], ['tag', '분류*', 'text'], ['where', '어디서', 'text'], ['who', '누가', 'sel', [['both', '함께'], ...P2()]], ['note', '메모', 'area']],
+  pack: () => [['n', '항목*', 'text', 'full'], ['g', '묶음*', 'text', 'full']],
+  extra: () => [['n', '항목*', 'text', 'full'], ['yen', '금액 2인(엔)*', 'num'], ['cat', '분류', 'sel', same(CAT)]],
+  info: () => [['n', '제목*', 'text', 'full'], ['a', '핵심 내용', 'area'], ['c', '조건·메모', 'area'], ['st', '상태', 'sel', [['확정', '확인됨'], ['확인 필요', '다시 확인']]], ['url', '출처 링크', 'url']],
+  item: () => [['n', '항목*', 'text', 'full'], ['yen', '금액(엔)*', 'num']],
+  hotel: () => [['n', '이름*', 'text', 'full'], ['ja', '일본어 이름', 'text', 'full'], ['yen', '1박 요금 2인(엔)*', 'num'], ['park', '주차 1박(엔)', 'num'], ['meal', '식사', 'sel', [[0, '없음'], [1, '아침'], [2, '저녁·아침']]], ['type', '종류', 'sel', [['biz', '호텔'], ['ryokan', '료칸 (저녁 포함)']]], ['la', '위도*', 'num'], ['lo', '경도*', 'num'], ['note', '메모', 'area'], ['url', '예약 링크', 'url']]
+};
+const today = () => { const d = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10); return days.some(x => x.date === d) ? d : ''; };
+const listForm = (k, id, title, blank = {}) => { const o = id ? by(D[k], id) : blank; form(id ? title + ' 고치기' : title + ' 추가', F[k](), o, r => edit(D => { id ? Object.assign(by(D[k], id), r) : D[k].push({ id: uid(k[0]), done: 0, ...blank, ...r }); }), id && (() => edit(D => rm(D, k, id), '지웠습니다.'))); };
+const hotelForm = (sid, id) => { const s = by(D.stays, sid), o = id ? by(s.opts, id) : { type: 'biz', park: 0, meal: 0, la: Resolve.hotel(D, sid).la, lo: Resolve.hotel(D, sid).lo };
+  form(id ? '숙소 고치기' : `${s.label} 후보 추가`, F.hotel(), o, r => { if (!(r.la > 32.6 && r.la < 34.45 && r.lo > 131.9 && r.lo < 134.9)) return toast('시코쿠 안의 위도·경도가 필요합니다. 저장하지 않았습니다.'); r.meal = +r.meal; edit(D => { const s = by(D.stays, sid); id ? Object.assign(by(s.opts, id), r) : s.opts.push({ id: uid('h'), ...r }); }); }, id && s.opts.length > 1 && (() => edit(D => { const s = by(D.stays, sid); rm(s, 'opts', id); if (s.sel === id) s.sel = (s.opts.find(o => o.type !== 'ryokan') || s.opts[0]).id; }, '지웠습니다.'))); };
+const stopForm = (i, s) => {
+  if (s.slot) return form(s.n, [['d', '머무는 시간(분)*', 'num'], ['note', '메모', 'area']], s, r => stopSet(i, s.id, r));
+  form('장소 고치기', [['n', '이름*', 'text', 'full'], ['ja', '일본어 이름', 'text', 'full'], ['d', '머무는 시간(분)*', 'num'], ['yen', '비용 2인(엔)', 'num'], ['at', '이 시각 이후 시작', 'time'], ['by', '늦어도 도착', 'time'], ['open', '여는 시각', 'time'], ['close', '닫는 시각', 'time'], ['off', '쉬는 요일', 'off'], ['menu', '메뉴·할 것', 'text', 'full'], ['note', '메모', 'area'], ['st', '예약', 'sel', ST.map(x => [x, x || '필요 없음'])]], s, r => stopSet(i, s.id, r), s.fix ? null : () => edit(D => rm2(D, i, s.id), '일정에서 뺐습니다.'));
+};
+const rm2 = (D, i, id) => D.plan[i] = D.plan[i].filter(x => x.id !== id);
+const stopSet = (i, id, r) => edit(D => { const v = Resolve.plan(D); v[i] = v[i].map(s => s.id === id ? { ...s, ...r } : s); D.plan = Resolve.back(D, v); });
+const two = f => b => { const [x, y] = b.dataset.id.split('|'); f(x, y); };
+Object.assign(act, {
+  exp: b => listForm('exp', b.dataset.id, '지출'), expadd: () => listForm('exp', '', '지출', { cur: 'yen', payer: '0', share: 'both', cat: '식비', date: today() }),
+  book: b => listForm('book', b.dataset.id, '예약'), bookadd: () => listForm('book', '', '예약', { status: '미예약' }),
+  shop: b => listForm('shop', b.dataset.id, '살 것'), shopadd: () => listForm('shop', '', '살 것', { tag: '돈키', who: 'both' }),
+  pack: b => listForm('pack', b.dataset.id, '준비물'), packadd: () => listForm('pack', '', '준비물', { g: '가방' }),
+  extra: b => listForm('extra', b.dataset.id, '예상 비용'), extraadd: () => listForm('extra', '', '예상 비용', { cat: '기타' }),
+  info: two((g, id) => form('정보 고치기', F.info(), by(by(D.info, g).rows, id), r => edit(D => Object.assign(by(by(D.info, g).rows, id), r)), () => edit(D => rm(by(D.info, g), 'rows', id), '지웠습니다.'))),
+  infoadd: b => { const g = b.dataset.id; form('정보 추가', F.info(), { st: '확인 필요' }, r => edit(D => by(D.info, g).rows.push({ id: uid('r'), ...r }))); },
+  caritem: two((c, id) => form('차량 비용 고치기', F.item(), by(by(D.car.opts, c).items, id), r => edit(D => Object.assign(by(by(D.car.opts, c).items, id), r)), () => edit(D => rm(by(D.car.opts, c), 'items', id), '지웠습니다.'))),
+  caradd: b => { const c = b.dataset.id; form('차량 비용 추가', F.item(), {}, r => edit(D => by(D.car.opts, c).items.push({ id: uid('c'), ...r }))); },
+  carcfg: () => form('차량 계산 기준', [['kml', '연비(km/L)*', 'num'], ['gas', '휘발유 1L(엔)*', 'num'], ['margin', '거리 여유(%)*', 'num'], ['cap', '상한(엔)*', 'num']], D.car, r => { if (!r.kml) return toast('연비는 0보다 커야 합니다.'); edit(D => Object.assign(D.car, r)); }),
+  hotel: two(hotelForm), hoteladd: b => hotelForm(b.dataset.id),
+  payhotel: b => { const s = by(D.stays, b.dataset.id), o = Resolve.hotel(D, s.id); listForm('exp', '', '지출', { n: `${o.n} ${s.nights}박`, amt: optSum(s, o), cur: 'yen', payer: '0', share: 'both', cat: '숙박', date: '' }); },
+  preset: b => { const m = D.ryokan[+b.dataset.id].m; edit(D => D.stays.forEach(s => s.sel = pickFor(s, m).id), `${D.ryokan[+b.dataset.id].n}(으)로 바꿨습니다.`); },
+  cfg: () => form('이름·환율·항공권', [['a', '첫 번째 사람*', 'text'], ['b', '두 번째 사람*', 'text'], ['rate', '100엔은 몇 원*', 'num'], ['air', '항공권 2인 합계(원)', 'num']], { a: D.people[0], b: D.people[1], rate: D.rate, air: D.air }, r => { if (!r.rate) return toast('환율은 0보다 커야 합니다.'); edit(D => { D.people = [r.a, r.b]; D.rate = r.rate; D.air = r.air; }); }),
+  stop: two((i, id) => stopForm(+i, plan[i].find(s => s.id === id))), goadd: () => { location.hash = '#plan'; setTimeout(() => act.add(), 60); }
+});
+$('page').addEventListener('change', e => {
+  const t = e.target, d = t.dataset;
+  if (d.ck) { const [k, id] = d.ck.split('|'); edit(D => { by(k === 'ask' ? D.car.ask : D[k], id).done = t.checked ? 1 : 0; }); }
+  else if (d.hotel) { const [s, o] = d.hotel.split('|'); edit(D => by(D.stays, s).sel = o, '숙소를 바꿨습니다.'); }
+  else if (d.car) edit(D => D.car.sel = d.car, '렌터카를 바꿨습니다.');
+  else if (d.st === 'stop') { const [i, id] = d.id.split('|'); stopSet(+i, id, { st: t.value }); }
+  else if (d.st) edit(D => { by(d.st === 'stay' ? D.stays : D.book, d.id)[d.st === 'stay' ? 'st' : 'status'] = t.value; });
+});
+$('page').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) { const [i, id] = b.dataset.open.split('|'); history.pushState(null, '', '#day-' + (+i + 1)); page = 'plan'; frame(); Sched.openAt(+i, id); } });
+
+/* ---------- 화면 전환 ---------- */
+const frame = () => {
+  $('title').textContent = D.title; $('nav').innerHTML = PAGES.map(([k, n]) => `<a href="#${k}" ${k === page ? 'aria-current="page"' : ''}>${n}</a>`).join('');
+  $('sched').hidden = page !== 'plan'; $('page').hidden = page === 'plan';
+  const n = $('nav'), c = n.querySelector('[aria-current]'); if (c) n.scrollLeft = c.offsetLeft - n.offsetLeft - n.clientWidth / 2 + c.clientWidth / 2;
+};
+const paint = keep => {
+  if (!ready) return; frame(); if (page === 'plan') return;
+  const p = $('page'), y = p.scrollTop, a = document.activeElement, sel = a && p.contains(a) ? (a.id ? '#' + CSS.escape(a.id) : ['ck', 'st', 'id', 'a'].filter(k => a.dataset[k] !== undefined).map(k => `[data-${k}="${CSS.escape(a.dataset[k])}"]`).join('')) : '';
+  const op = [...p.querySelectorAll('details')].map(d => d.open);
+  p.innerHTML = `<div class="w">${V[page]()}</div>`; if (keep) { p.querySelectorAll('details').forEach((d, i) => { if (op[i] !== undefined) d.open = op[i]; }); p.scrollTop = y; if (sel) p.querySelector(sel)?.focus({ preventScroll: true }); } else p.scrollTop = 0;
+};
+const route = () => {
+  const h = location.hash.slice(1), m = h.match(/^day-(\d+)$/); page = m || !V[h] ? 'plan' : h; if (!ready) return;
+  if (page === 'plan') { frame(); Sched.show(m ? m[1] - 1 : h === 'plan' ? -1 : undefined); } else paint();
+};
+hooks.render = () => { if (!ready) return; if (page === 'plan') { frame(); Sched.render(); } else paint(true); };
+hooks.start = async () => { frame(); await Sched.start(); route(); };
+addEventListener('hashchange', route);

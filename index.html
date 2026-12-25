@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>시코쿠 여행</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com https://raw.githubusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23c23a1e'/%3E%3Cpath d='M6 10h20M8 15h16M11 10v14M21 10v14' stroke='%23fff' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<section id="gate"><form id="gf"><h1>시코쿠 여행</h1><label for="pw">비밀번호</label><input id="pw" type="password" inputmode="numeric" autocomplete="current-password" required><button class="pri" id="gb">열기</button><p id="gm" class="err" role="alert"></p></form></section>
+<div id="app" hidden>
+<header id="top"><h1 id="title"></h1><nav id="nav" aria-label="메뉴"></nav><button id="sync" data-a="settings"></button></header>
+<section id="sched"><nav id="days" aria-label="날짜 고르기"></nav>
+<div id="mapbox"><div id="map" aria-label="지도"></div><div id="load"><p id="loadt">도로망을 불러오는 중입니다</p></div>
+<div id="play"><p id="now"></p><button id="go">재생</button><input id="time" type="range" min="0" max="1" value="0" aria-label="시각"></div></div>
+<main id="side"></main></section>
+<main id="page" hidden></main>
+</div>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="vendor/leaflet.js"></script><script src="engine.js"></script><script src="resolve.js"></script><script src="store.js"></script><script src="app.js"></script><script src="map.js"></script><script src="pages.js"></script>
+</body></html>
