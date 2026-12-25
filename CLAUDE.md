@@ -32,3 +32,11 @@ GitHub Pages 정적 사이트. `main`이 화면 코드, `data` 브랜치의 `tri
 - `slot`은 숙소 체크인, `swap`은 고른 숙소나 렌터카에 따라 바뀌는 항목이다. `stays[].sel`, `car.sel`로 고른다.
 - 여행 내용은 공개 코드에 적지 않는다.
 - 화면 파일(js, css)을 고치면 `node tools/stamp.js`로 버전을 바꾼다.
+
+## app/ 여행 지도 만들기 (누구나 쓰는 앱)
+시코쿠 사이트와 코드를 나누지 않는 별도 앱이다. 빌드가 없고 `app/`을 그대로 연다.
+- `core.js` 상태·저장·암호화·도로, `engine.js` 시간 계산, `ai.js` AI 연결·질문·답 검사(`Fit`), `view.js` 지도·일정, `pages.js` 나머지 탭, `file.js` HTML 한 파일로 내보내기, `make.js` 첫 화면·질문·GitHub 배포.
+- 내보낸 HTML은 `file.js`의 `JS_F` 파일을 그대로 담는다. 파일을 더하면 `JS_F`, `index.html`, `sw.js`의 `F`에 모두 넣는다. `make.js`는 담지 않는다.
+- AI 답과 불러온 파일은 믿지 않는다. 화면에 넣을 때 `esc`, 값은 `Fit`을 거친다. CSP에 `unsafe-inline` 스크립트를 넣지 않는다.
+- API 키와 GitHub 토큰은 사용자의 브라우저에만 둔다. 주소, 기록, 내보낸 파일에 넣지 않는다.
+- Nominatim은 사용자가 눌렀을 때만 1초에 한 번 이하로 부른다. 앱 사용자 전체의 합이 한도라서, 사용자가 많아지면 다른 서비스로 바꾼다.
