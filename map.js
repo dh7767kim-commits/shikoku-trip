@@ -7,34 +7,40 @@ const MODE = { car: '차로', walk: '도보', taxi: '택시', bus: '버스' };
 
   /* ---------- 지도 ---------- */
   const css = n => { const s = document.createElement('i'); s.style.color = `var(${n})`; document.body.append(s); const c = getComputedStyle(s).color; s.remove(); return c; };
-  const map = L.map('map', { preferCanvas: true, zoomSnap: .25, minZoom: 7, maxZoom: 16, maxBounds: [[31.8, 131], [35.2, 135.6]], attributionControl: false });
-  L.control.attribution({ prefix: false }).addAttribution('© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, Overture Maps').addTo(map);
+  const map = L.map('map', { zoomSnap: .25, minZoom: 6, maxZoom: 18, attributionControl: false });
+  L.control.attribution({ prefix: false }).addAttribution('도로 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, Overture Maps').addTo(map);
   map.setView([33.55, 133.6], 8);
   const zoomReset = () => map.fitBounds([[32.7, 132.5], [34.35, 134.7]], { padding: [8, 8], animate: false });
-  ['relief', 'roads', 'route'].forEach((n, i) => { const p = map.createPane(n); p.style.zIndex = 390 + i * 10; if (n !== 'route') p.style.pointerEvents = 'none'; });
-  const rRoad = L.canvas({ pane: 'roads' }), rRoute = L.canvas({ pane: 'route' });
+  [['land', 150], ['relief', 160], ['roads', 170], ['vec', 200]].forEach(([n, z]) => { const p = map.createPane(n); p.style.zIndex = z; p.style.pointerEvents = 'none'; });
+  /* 그래픽 가속이 없거나 배경 지도를 받지 못하면 저장소에 있는 지형과 도로망을 그린다 */
+  let plain = false; const gl = document.createElement('canvas').getContext('webgl2'); gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  const simple = () => { if (!plain) { plain = true; drawBase(); if (ready) labels(); } };
+  if (gl) { const v = L.maplibreGL({ style: 'https://tiles.openfreemap.org/styles/liberty', pane: 'vec', interactive: false }); try { v.addTo(map); const g = v.getMaplibreMap(), t = setTimeout(simple, 9000); g.once('styledata', () => clearTimeout(t)); } catch (e) { console.warn('배경 지도를 그릴 수 없습니다', e); map.off(v.getEvents(), v); delete map._layers[L.stamp(v)]; v._container?.remove(); plain = true; } } else plain = true;
+  const rRoad = L.canvas({ pane: 'roads' });
   const base = L.layerGroup().addTo(map), minor = L.layerGroup(), routes = L.layerGroup().addTo(map), pins = L.layerGroup().addTo(map), extra = L.layerGroup().addTo(map), towns = L.layerGroup();
-  let baseData = null;
+  let baseData = null, flying = 0;
   const drawBase = () => {
     if (!baseData) return; base.clearLayers(); minor.clearLayers();
     const un = f => { let a = f[0], b = f[1]; const o = [[a / 1e4, b / 1e4]]; for (let i = 2; i < f.length; i += 2) { a += f[i]; b += f[i + 1]; o.push([a / 1e4, b / 1e4]); } return o; };
     baseData.poly ||= baseData.land.map(un);
-    L.polygon(baseData.poly.map(p => [p]), { color: css('--coast'), weight: 1, fillColor: css('--land'), fillOpacity: 1, interactive: false }).addTo(base);
+    L.polygon(baseData.poly.map(p => [p]), { pane: 'land', color: css('--coast'), weight: 1, fillColor: css('--land'), fillOpacity: 1, interactive: false }).addTo(base); if (!plain) return;
     L.imageOverlay('relief.webp', [[32.54681317351515, 131.8359375], [34.59704151614416, 135]], { pane: 'relief', opacity: .75 }).addTo(base);
     const rd = (c, col, w, to) => L.polyline(E.edges.filter(e => c.includes(e.c)).map(e => e.p), { renderer: rRoad, color: css(col), weight: w, interactive: false, smoothFactor: 1.2 }).addTo(to);
-    rd([3, 4], '--r2', 1, minor); rd([2], '--r2', 1.2, base); rd([1], '--r1', 1.8, base); rd([0], '--r0', 2, base);
+    rd([3, 4], '--r2', 1, minor); rd([2], '--r2', 1.2, base); rd([1], '--r1', 1.8, base); rd([0], '--r0', 2, base); map.getZoom() >= 10.5 && minor.addTo(map);
   };
   const NM = [['에히메현', 33.62, 132.86, 'pf'], ['고치현', 33.42, 133.3, 'pf'], ['도쿠시마현', 33.8, 134.38, 'pf'], ['가가와현', 34.23, 133.96, 'pf'],
     ['마쓰야마', 33.84, 132.74], ['이마바리', 34.05, 133], ['오즈', 33.51, 132.54], ['우와지마', 33.22, 132.56], ['시만토', 32.99, 132.93], ['고치', 33.55, 133.53], ['다카마쓰', 34.34, 134.05], ['도쿠시마', 34.07, 134.55], ['무로토', 33.26, 134.16], ['고토히라', 34.19, 133.82], ['나루토', 34.17, 134.6], ['니하마', 33.95, 133.28], ['스사키', 33.4, 133.28], ['미요시', 34.02, 133.8]];
   const town = box => { // 도시 이름은 핀과 겹치지 않을 때만
-    towns.clearLayers(); const W = map.getSize();
+    towns.clearLayers(); if (!plain) return; const W = map.getSize();
     NM.forEach(([n, a, b, c]) => {
       const p = map.latLngToContainerPoint([a, b]), w = n.length * (c ? 7.5 : 6.5) + 3, o = [p.x - w, p.y - 9, p.x + w, p.y + 9];
       if (o[0] < 0 || o[1] < 0 || o[2] > W.x || o[3] > W.y || box.some(q => o[0] < q[2] && o[2] > q[0] && o[1] < q[3] && o[3] > q[1])) return;
       box.push(o); L.marker([a, b], { icon: L.divIcon({ className: '', iconSize: [0, 0] }), interactive: false, keyboard: false }).bindTooltip(n, { permanent: true, direction: 'center', className: 'nm ' + (c || 'ct') }).addTo(towns);
     });
   };
-  map.on('zoomend', () => { map.getZoom() >= 10.5 ? minor.addTo(map) : minor.remove(); if (ready) labels(); });
+  /* 카메라가 날아가는 동안에도 선을 매 프레임 다시 그린다. 그대로 두면 선이 옛 배율에 남아 점과 어긋난다 */
+  map.on('zoom', () => { if (flying) map.getRenderer(routes)?._reset?.(); }); map.on('moveend', () => flying = 0);
+  map.on('zoomend', () => { plain && map.getZoom() >= 10.5 ? minor.addTo(map) : minor.remove(); if (ready) labels(); });
   map.on('moveend', () => ready && labels());
   const pin = (t, c, cls, s = 26) => L.divIcon({ className: '', html: `<div class="pin ${cls}" style="--c:${c};width:${s}px;height:${s}px">${esc(t)}</div>`, iconSize: [s, s] });
   let marks = [];
@@ -51,13 +57,16 @@ const MODE = { car: '차로', walk: '도보', taxi: '택시', bus: '버스' };
     });
     town(box);
   };
-  const line = (path, c, o = {}) => { L.polyline(path, { renderer: rRoute, color: '#fff', weight: 7, opacity: .8, interactive: false, ...(o.dash ? { opacity: 0 } : {}) }).addTo(o.to || routes); return L.polyline(path, { renderer: rRoute, color: c, weight: 4, interactive: false, dashArray: o.dash, ...(o.op ? { opacity: o.op } : {}) }).addTo(o.to || routes); };
+  /* 길을 모르는 구간은 곧은 선 대신 살짝 휜 호로 그린다. 재생할 때도 같은 호를 따라간다 */
+  const bend = p => { if (p.length !== 2) return p; const [a, b] = p, k = Math.cos(a[0] * Math.PI / 180) || 1, dy = b[0] - a[0], dx = (b[1] - a[1]) * k; if (Math.hypot(dx, dy) < .0008) return p; const m = [(a[0] + b[0]) / 2 + Math.abs(dx) * .16, (a[1] + b[1]) / 2 - Math.sign(dx || 1) * dy * .16 / k]; return Array.from({ length: 25 }, (_, i) => { const t = i / 24, u = 1 - t; return [0, 1].map(n => u * u * a[n] + 2 * u * t * m[n] + t * t * b[n]); }); };
+  /* 빛 번짐, 흰 테두리, 본선, 가는 방향으로 흐르는 빛 */
+  const line = (path, c, dash, to = routes) => { const add = o => { L.polyline(bend(path), { lineCap: 'round', lineJoin: 'round', interactive: false, smoothFactor: 1, ...o }).addTo(to).no = lineNo; }; add({ color: c, weight: 14, opacity: .2 }); if (!dash) add({ color: '#fff', weight: 7, opacity: .95 }); add({ color: c, weight: dash ? 3.5 : 4, dashArray: dash }); if (sel >= 0) add({ color: '#fff', weight: 3, className: 'flow', dashArray: '12 150' }); lineNo++; }; let lineNo = 0;
   const drawMap = fit => {
-    routes.clearLayers(); pins.clearLayers(); marks = []; const bb = [];
+    lineNo = 0; routes.clearLayers(); pins.clearLayers(); marks = []; const bb = [];
     const put = (la, lo, icon, nm, fn, z = 0) => { const m = L.marker([la, lo], { icon, title: nm, alt: nm, zIndexOffset: z }).on('click', fn).addTo(pins); m.nm = nm; marks.push(m); return m; };
     const show = sel < 0 ? days.map((_, i) => i) : [sel];
     show.forEach(i => {
-      [...sims[i].rows.map(r => r.leg), sims[i].last].forEach(l => { if (l.path.length) { line(l.path, COL[i], l.mode !== 'car' ? { dash: '2 7' } : {}); bb.push(...l.path); } });
+      [...sims[i].rows.map(r => r.leg), sims[i].last].forEach(l => { if (l.path.length) { line(l.path, COL[i], ['car', 'taxi', 'bus'].includes(l.mode) ? undefined : '.1 8'); bb.push(...l.path); } });
     });
     if (sel < 0) {
       const H = new Map(); days.slice(0, -1).forEach((d, i) => { const k = d.to.n; H.has(k) ? H.get(k).d.push(i) : H.set(k, { b: d.to, d: [i] }); });
@@ -72,42 +81,57 @@ const MODE = { car: '차로', walk: '도보', taxi: '택시', bus: '버스' };
     labels();
   };
 
-  /* ---------- 시간 막대 ---------- */
-  const span = () => sel < 0 ? days.map((d, i) => [i, d.start, sims[i].end]) : [[sel, days[sel].start, sims[sel].end]];
   let car = null, tick = 0;
-  const setRange = () => { const t = $('time'); t.max = span().reduce((a, s) => a + s[2] - s[1], 0); t.value = 0; stop(); car?.remove(); car = null; $('now').textContent = '막대를 움직이면 그 시각의 위치가 나타납니다'; };
-  const along = (path, f) => {
-    if (path.length < 2) return path[0]; let tot = 0; const l = path.slice(1).map((p, i) => { const d = E.km(path[i], p); tot += d; return d; }); let x = f * tot;
-    for (let i = 0; i < l.length; i++) { if (x <= l[i]) { const r = l[i] ? x / l[i] : 0; return [path[i][0] + (path[i + 1][0] - path[i][0]) * r, path[i][1] + (path[i + 1][1] - path[i][1]) * r]; } x -= l[i]; } return path[path.length - 1];
-  };
+  /* 시간 막대. 이동(move)과 머무름(stay)을 조각으로 나눠, 재생할 때 이동은 구간 전체를, 머무름은 그 장소를 확대해 보여 준다 */
+  const span = () => sel < 0 ? days.map((d, i) => [i, d.start, sims[i].end]) : [[sel, days[sel].start, sims[sel].end]];
+  let segs = [], cur0 = -1, fast = LS.get('fast', 1), last = 0, frac = 0;
+  const cutUp = () => { segs = []; let v = 0; span().forEach(([i, a, b]) => { let t = a, prev = days[i].from, n = 0; const push = (k, to, o) => { if (to > t) { segs.push({ k, i, a: v, b: v + to - t, t, ...o }); v += to - t; t = to; } }; sims[i].rows.forEach(r => { push('move', Math.min(b, r.arr), { from: prev, s: r.s, path: r.leg.path, mode: r.leg.mode }); push('stay', Math.min(b, r.en), { s: r.s, r, n }); prev = r.s; n++; }); push('move', b, { from: prev, s: days[i].to, path: sims[i].last.path, mode: sims[i].last.mode, home: 1 }); }); return v; };
+  const stop = () => { cancelAnimationFrame(tick); tick = 0; const g = $('go'); if (g) { g.textContent = '재생'; g.classList.remove('on'); } $('sched')?.classList.remove('playing'); };
+  const setRange = () => { const t = $('time'), N = cutUp(); t.max = N; t.value = 0; t.style.setProperty('--seg', N ? `linear-gradient(90deg,${segs.map(g => `${g.k === 'stay' ? COL[g.i] : 'var(--line)'} ${(g.a / N * 100).toFixed(2)}% ${(g.b / N * 100).toFixed(2)}%`).join(',')})` : 'none'); stop(); cur0 = -1; fill(); car?.remove(); car = null; trail(null); Look.hide(); $('now').textContent = '재생을 누르면 여행을 처음부터 따라가며 보여 드립니다'; };
+  const fill = () => { const t = $('time'); t.style.setProperty('--at', `${+t.max ? t.value / t.max * 100 : 0}%`); };
+  const along = (p, f) => { const l = p.slice(1).map((q, i) => Math.hypot(q[0] - p[i][0], q[1] - p[i][1])); let x = f * l.reduce((a, b) => a + b, 0); for (let i = 0; i < l.length; i++) { if (x <= l[i]) { const r = l[i] ? x / l[i] : 0; return [p[i][0] + (p[i + 1][0] - p[i][0]) * r, p[i][1] + (p[i + 1][1] - p[i][1]) * r]; } x -= l[i]; } return p.at(-1); };
+  const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const pathOf = g => bend(g.path?.length ? g.path : [[g.from.la, g.from.lo], [g.s.la, g.s.lo]]);
+  /* 카드가 지도를 가리는 만큼 비켜서 가운데를 잡는다 */
+  const look = (g, quick) => { const wide = innerWidth > 760, z = map.getSize(), pad = wide ? { paddingTopLeft: [Math.min(400, z.x * .42), 50], paddingBottomRight: [50, 50] } : { padding: [36, 36] }, o = { animate: !calm, duration: quick ? .5 : .9, easeLinearity: .3 }; flying = calm ? 0 : performance.now(); if (g.k === 'move') map.flyToBounds(L.latLngBounds(pathOf(g)).pad(.12), { ...pad, maxZoom: 16, ...o }); else { const Z = ['stay', 'move'].includes(g.s.k) ? 15 : 16.5, p = map.project([g.s.la, g.s.lo], Z), c = wide ? map.unproject(p.subtract([Math.min(180, z.x * .2), 0]), Z) : [g.s.la, g.s.lo]; map.flyTo(c, Z, o); } };
+  /* 지금 가는 구간에서 지나온 만큼을 빛나게 덧그린다 */
+  let tr = null, trK = null; const trail = (g, f) => { if (!g || g.k !== 'move') { tr?.remove(); tr = trK = null; return; } if (trK !== g) { tr?.remove(); trK = g; const o = { lineCap: 'round', interactive: false }; tr = L.featureGroup([L.polyline([], { ...o, color: '#5fe3ff', weight: 13, opacity: .38 }), L.polyline([], { ...o, color: COL[g.i], weight: 7 }), L.polyline([], { ...o, color: '#fff', weight: 2.5 })]).addTo(map); } const p = pathOf(g), l = p.slice(1).map((q, i) => Math.hypot(q[0] - p[i][0], q[1] - p[i][1])); let x = Math.min(1, Math.max(0, f)) * l.reduce((a, b) => a + b, 0), n = 0; while (n < l.length && x > l[n]) x -= l[n++]; const P = [...p.slice(0, n + 1), along(p, Math.min(1, Math.max(0, f)))]; tr.eachLayer(y => y.setLatLngs(P)); };
   const showAt = v => {
-    let S = span(), k = 0; while (k < S.length - 1 && v > S[k][2] - S[k][1]) { v -= S[k][2] - S[k][1]; k++; }
-    const i = S[k][0], t = S[k][1] + v, d = days[i], sm = sims[i]; let pos = [d.from.la, d.from.lo], txt = d.from.n + '에서 출발 준비', pe = d.start, done = false;
-    for (const r of [...sm.rows, { leg: sm.last, arr: sm.end, st: sm.end, en: sm.end, s: d.to }]) {
-      if (t < r.arr) { const f = (t - pe) / Math.max(1, r.arr - pe); if (r.leg.path.length) pos = along(r.leg.path, f); txt = `${{ walk: '걸어서', taxi: '택시로', bus: '버스로' }[r.leg.mode] || '운전해서'} ${r.s.n}(으)로 가는 중`; done = true; break; }
-      pos = [r.s.la, r.s.lo]; if (t <= r.en) { txt = t < r.st ? `${r.s.n} 시작 전 여유` : r.s.n; done = true; break; } pe = r.en;
-    }
-    if (!done) txt = d.to.n;
-    $('now').innerHTML = `<b>${esc(lab(d))} ${hm(t)}</b> ${esc(txt)}`;
-    if (!car) car = L.marker(pos, { icon: L.divIcon({ className: '', html: '<div class="car"></div>', iconSize: [22, 22] }), interactive: false, zIndexOffset: 2000 }).addTo(map); else car.setLatLng(pos);
-    if (!map.getBounds().contains(pos)) map.panTo(pos);
+    let k = segs.findIndex(g => v < g.b); if (k < 0) k = segs.length - 1; const g = segs[k]; if (!g) return; const d = days[g.i], t = g.t + v - g.a, f = (v - g.a) / (g.b - g.a), pos = g.k === 'stay' ? [g.s.la, g.s.lo] : along(pathOf(g), Math.min(1, Math.max(0, f)));
+    $('now').innerHTML = `<b>${esc(lab(d))} ${hm(Math.round(t))}</b> ${g.k === 'stay' ? esc(g.s.n) : `${MODE[g.mode] || ''} 이동: ${esc(g.s.n)}`}`; fill();
+    if (!car) car = L.marker(pos, { icon: L.divIcon({ className: '', html: '<div class="car"></div>', iconSize: [24, 24] }), interactive: false, zIndexOffset: 2000 }).addTo(map); else car.setLatLng(pos); const pv = segs[k - 1]; if (g.k === 'move') trail(g, f); else trail(pv?.k === 'move' && pv.i === g.i ? pv : null, 1); if (k === cur0) return;
+    cur0 = k; look(g, !tick); document.querySelectorAll('#side .cur').forEach(e => e.classList.remove('cur')); const row = sel < 0 ? side.querySelector(`.g[data-day="${g.i}"]`) : $('s-' + g.s.id); if (row && !g.home) { row.classList.add('cur'); const a = row.getBoundingClientRect(), b = side.getBoundingClientRect(); if (a.top < b.top || a.bottom > b.bottom) side.scrollTo({ top: side.scrollTop + a.top - b.top - 60, behavior: calm ? 'auto' : 'smooth' }); }
+    if (g.k === 'stay') Look.open(g.s, `${lab(d)} ${hm(g.r.st)}~${hm(g.r.en)}${g.s.yen ? `, 2인 ${yen(g.s.yen)}` : ''}`); else { Look.hide(); if (navigator.onLine && Look.tab === 'photo' && !g.home) Look.find(g.s).catch(() => { }); }
   };
-  const stop = () => { clearInterval(tick); tick = 0; $('go').textContent = '재생'; };
+  act.pic = () => { const s = plan[sel]?.find(x => x.id === open); if (s) Look.open(s, `${lab(days[sel])}${s.yen ? `, 2인 ${yen(s.yen)}` : ''}`); };
+  /* 조각마다 볼 만한 시간을 준다. 실제 걸리는 시간에 비례하면 짧은 산책은 지나가고 긴 기차는 지루하다 */
+  const ms = g => (g.k === 'stay' ? (sel < 0 ? 3400 : 5200) + (Look.tab === 'photo' ? 0 : 2600) : Math.min(3200, Math.max(1500, (g.b - g.a) * 45))) / fast;
+  const run = now => {
+    const t = $('time'); if (!tick || $('sched').hidden || $('app').hidden) return stop(); const dt = Math.min(200, now - (last || now)); last = now; const g = segs.find(g => frac < g.b); if (!g) { stop(); trail(null); Look.hide(); drawMap(); return; }
+    if (g.k === 'move' && cur0 === segs.indexOf(g) && flying && now - flying < 1500) { tick = requestAnimationFrame(run); return; }
+    frac = Math.min(g.b, frac + (g.b - g.a) * dt / ms(g)); t.value = frac; showAt(Math.min(frac, g.b - 1e-6)); tick = requestAnimationFrame(run);
+  };
+  const play = () => { const t = $('time'); if (!segs.length) return; if (+t.value >= +t.max) t.value = 0; frac = +t.value; last = 0; cur0 = -1; if (mode !== 'plan' || open) { mode = 'plan'; draft = null; open = null; extra.clearLayers(); const v = frac; render(false); t.value = frac = v; } $('go').textContent = '멈춤'; $('go').classList.add('on'); $('sched').classList.add('playing'); tick = requestAnimationFrame(run); };
+  /* 완성 직후: 길과 장소를 여행 순서대로 하나씩 그린다 */
+  const intro = () => { if (calm) return; const m = $('map'); let n = 0; const T = Math.min(90, 2600 / Math.max(1, marks.length)); marks.forEach(k => { const e = k.getElement()?.firstElementChild; if (e) { e.style.animationDelay = n++ * T + 'ms'; e.classList.add('pop'); } }); routes.eachLayer(l => { const e = l.getElement?.(); if (e) { e.style.animationDelay = `${l.no * 220}ms`; e.classList.add('draw'); } }); side.classList.add('deal'); [...side.children].forEach((e, i) => e.style.setProperty('--n', Math.min(i, 14))); m.classList.add('intro'); setTimeout(() => { m.classList.remove('intro'); side.classList.remove('deal'); }, 3600); };
+
   $('time').oninput = e => { stop(); showAt(+e.target.value); };
-  $('go').onclick = () => { if (tick) return stop(); const t = $('time'); if (+t.value >= +t.max) t.value = 0; $('go').textContent = '멈춤'; tick = setInterval(() => { t.value = +t.value + (sel < 0 ? 8 : 2); showAt(+t.value); if (+t.value >= +t.max) stop(); }, 60); };
+  $('go').onclick = () => tick ? stop() : play(); $('fast').onclick = () => { fast = fast === 1 ? 2 : fast === 2 ? .5 : 1; LS.set('fast', fast); $('fast').textContent = fast + '배'; };
 
   /* ---------- 일정 보기 ---------- */
   const tabs = () => { $('days').innerHTML = `<button data-day="-1" aria-pressed="${sel < 0}">전체<small>${days.length - 1}박 ${days.length}일</small></button>` + days.map((d, i) => `<button data-day="${i}" style="--c:${COL[i]}" aria-pressed="${sel === i}">${lab(d)}<small>${esc(d.area)}</small>${plan[i].some(isNew) ? NEW : ''}</button>`).join(''); };
   const isNew = s => s.nt && Date.now() - s.nt < 7 * 864e5, NEW = '<span class="new">NEW</span>';
   const when = t => { const d = new Date(t + 9 * 36e5).toISOString(); return `${+d.slice(5, 7)}/${+d.slice(8, 10)} ${d.slice(11, 16)} 추가`; };
   const addBtn = '<button id="add" class="pri" data-a="add">가고 싶은 곳 추가하고 자동 배치하기</button>';
+  /* 그날 가는 곳의 날씨. 보름 안이면 예보, 더 멀면 지난 5년 같은 때의 기록 */
+  const wx = i => { const w = Wx.read({ days, plan }, i); return w ? `<span class="sub wx">${w.f ? '예보' : '예년 이맘때'}: ${esc(Wx.say(w))}</span>` : ''; };
   const overview = () => {
     const X = m => (Math.max(360, Math.min(1380, m)) - 360) / 10.2, tk = sims.reduce((a, s) => a + s.km, 0), th = sims.reduce((a, s) => a + s.drive, 0);
     const yen = plan.flat().reduce((a, s) => a + (s.yen || 0), 0);
     return addBtn + `<div class="head"><h2>${lab(days[0])}부터 ${lab(days[days.length - 1])}까지</h2><p class="sub">총 ${Math.round(tk).toLocaleString()}km, 운전 ${dur(th)}. 식비와 입장료 2인 약 ¥${yen.toLocaleString()}</p></div>
     <div class="axis"><span>6시</span><span>10시</span><span>14시</span><span>18시</span><span>23시</span></div>` + days.map((d, i) => {
       let pe = d.start; const b = sims[i].rows.map(r => { const o = (r.leg.mode === 'car' ? `<i class="d" style="left:${X(pe)}%;width:${X(r.arr) - X(pe)}%"></i>` : '') + `<i style="left:${X(r.st)}%;width:calc(${X(r.en) - X(r.st)}% - 1px)"></i>`; pe = r.en; return o; }).join('') + (sims[i].last.mode === 'car' ? `<i class="d" style="left:${X(pe)}%;width:${X(sims[i].end) - X(pe)}%"></i>` : '');
-      return `<button class="g" data-day="${i}" style="--c:${COL[i]}"><b>${lab(d)} ${esc(d.t)}<span>${Math.round(sims[i].km)}km</span></b><div class="track" aria-hidden="true">${b}</div><div class="sub">${plan[i].filter(s => !['stay', 'move'].includes(s.k)).map(s => esc(s.n) + (isNew(s) ? NEW : '')).join(' → ')}${i < 9 ? `<br>숙박: ${esc(d.to.n)}` : ''}</div>${sims[i].ok ? '' : '<span class="err">시간이 맞지 않는 곳이 있습니다</span>'}</button>`;
+      return `<button class="g" data-day="${i}" style="--c:${COL[i]}"><b>${lab(d)} ${esc(d.t)}<span>${Math.round(sims[i].km)}km</span></b><div class="track" aria-hidden="true">${b}</div><div class="sub">${plan[i].filter(s => !['stay', 'move'].includes(s.k)).map(s => esc(s.n) + (isNew(s) ? NEW : '')).join(' → ')}${i < 9 ? `<br>숙박: ${esc(d.to.n)}` : ''}</div>${wx(i)}${sims[i].ok ? '' : '<span class="err">시간이 맞지 않는 곳이 있습니다</span>'}</button>`;
     }).join('') + `<p class="sub" style="margin-top:12px">진한 막대는 머무는 시간, 얇은 막대는 운전입니다.</p><div class="bar"><button data-a="copy">표로 복사</button><button data-a="undo" ${undo.length ? '' : 'disabled'}>되돌리기</button></div>
     <p class="sub">운전시간은 실제 도로망에 평균속도를 적용한 추정치입니다. 주차 5분과 90분마다 휴식 10분을 더했습니다. 눈길에서는 더 걸립니다.</p>`;
   };
@@ -115,14 +139,14 @@ const MODE = { car: '차로', walk: '도보', taxi: '택시', bus: '버스' };
   const legTxt = (l, a, b) => l.mode === 'stay' ? '' : `<li class="leg"><a href="${gm(a, b, l.mode === 'walk')}" target="_blank" rel="noopener">${MODE[l.mode]} ${dur(l.min)}, ${l.km.toFixed(l.km < 10 ? 1 : 0)}km</a></li>`;
   const dayView = () => {
     const d = days[sel], sm = sims[sel]; let prev = d.from;
-    return addBtn + `<div class="head" style="--c:${COL[sel]}"><h2>${esc(d.t)}</h2><p class="sub">${lab(d)}. ${Math.round(sm.km)}km, 운전 ${dur(sm.drive)}${sel < 9 ? `. 숙박 ${esc(d.to.n)}` : ''}</p></div>
+    return addBtn + `<div class="head" style="--c:${COL[sel]}"><h2>${esc(d.t)}</h2><p class="sub">${lab(d)}. ${Math.round(sm.km)}km, 운전 ${dur(sm.drive)}${sel < 9 ? `. 숙박 ${esc(d.to.n)}` : ''}</p>${wx(sel)}</div>
     ${sm.bad.filter(b => b.id === '_end').map(b => `<p class="warn">${esc(b.m)}</p>`).join('')}<ol style="--c:${COL[sel]}">` + sm.rows.map((r, j) => {
       const s = r.s, bad = sm.bad.filter(b => b.id === s.id), h = legTxt(r.leg, prev, s); prev = s;
       return h + `<li><button class="stop" id="s-${esc(s.id)}" data-stop="${esc(s.id)}" aria-expanded="${open === s.id}"><time>${hm(r.st)}<small>${hm(r.en)}</small></time><span class="no">${j + 1}</span><span><strong>${esc(s.n)}</strong>${isNew(s) ? NEW : ''}${s.st ? `<span class="tag">${esc(s.st)}</span>` : ''}${s.nt ? `<span class="tag u">${when(s.nt)}</span>` : s.user ? '<span class="tag u">추가함</span>' : ''}<br><span class="sub">${esc([s.menu, s.note].filter(Boolean).join('. ') || KIND[s.k])}</span>${r.cut >= 10 ? `<br><span class="err">닫는 시각 때문에 ${dur(r.cut)} 짧아짐</span>` : ''}${bad.map(b => `<br><span class="err">${esc(b.m)}</span>`).join('')}</span></button>${open === s.id ? editor(s, j) : ''}</li>`;
     }).join('') + legTxt(sm.last, prev, d.to) + (sm.last.mode !== 'stay' ? `<li class="stop"><time>${hm(sm.end)}</time><span class="no">★</span><strong>${esc(d.to.n)}</strong></li>` : '') + `</ol><div class="bar"><button data-a="order">이날 순서 최적화</button><button data-a="reqadd" data-id="${sel}">이날 수정 요청</button><button data-a="undo" ${undo.length ? '' : 'disabled'}>되돌리기</button></div>`;
   };
   const editor = (s, j) => `<div class="edit"><p class="sub">${esc(s.ja || '')}${s.yen ? `, 2인 약 ¥${s.yen.toLocaleString()}` : ''}</p><label>머무는 시간(분)<input id="dur" type="number" min="5" max="600" step="5" value="${s.d}"></label>
-    <div class="bar" style="margin:0"><button data-a="up" ${j ? '' : 'disabled'}>앞으로</button><button data-a="down" ${j < plan[sel].length - 1 ? '' : 'disabled'}>뒤로</button>${s.fix ? '' : '<button data-a="move">다른 날 찾기</button><button data-a="del">빼기</button>'}</div>
+    <div class="bar" style="margin:0"><button data-a="pic">사진·평점·로드뷰</button><button data-a="up" ${j ? '' : 'disabled'}>앞으로</button><button data-a="down" ${j < plan[sel].length - 1 ? '' : 'disabled'}>뒤로</button>${s.fix ? '' : '<button data-a="move">다른 날 찾기</button><button data-a="del">빼기</button>'}</div>
     <button data-a="sinfo">이름·시간·메모·비용 고치기</button>
     <a class="sub" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.ja || s.la + ',' + s.lo)}" target="_blank" rel="noopener">구글 지도에서 보기</a></div>`;
 
@@ -165,7 +189,7 @@ const MODE = { car: '차로', walk: '도보', taxi: '택시', bus: '버스' };
   const preview = i => {
     extra.clearLayers(); if (!draft) return;
     L.marker([draft.la, draft.lo], { icon: pin('+', '', 'n', 32), zIndexOffset: 3000 }).bindTooltip(esc(draft.n), { permanent: true, direction: 'top', className: 'nm', offset: [0, -14] }).addTo(extra);
-    const o = opts[i]; if (!o) return; const c = css('--acc'), nx = o.r.rows[o.pos + 1]?.leg || o.r.last; [o.row.leg, nx].forEach(l => l.path.length && line(l.path, c, { to: extra, dash: '8 7' }));
+    const o = opts[i]; if (!o) return; const c = css('--acc'), nx = o.r.rows[o.pos + 1]?.leg || o.r.last; [o.row.leg, nx].forEach(l => l.path.length && line(l.path, c, '9 8', extra));
   };
   const focusDraft = () => { preview(0); const o = opts[0], b = L.latLngBounds([[draft.la, draft.lo]]); if (o) { const s = plan[o.day][o.pos - 1] || days[o.day].from, n = plan[o.day][o.pos] || days[o.day].to; b.extend([s.la, s.lo]).extend([n.la, n.lo]); } map.fitBounds(b, { padding: [50, 50], maxZoom: 13, animate: false }); };
   const choose = r => {
@@ -185,11 +209,11 @@ const MODE = { car: '차로', walk: '도보', taxi: '택시', bus: '버스' };
   /* ---------- 바꾸기·저장 ---------- */
   const commit = (fn, t) => edit(D => { fn(); D.plan = Resolve.back(D, plan); }, t);
   const table = () => { const o = [['날짜', '시작', '끝', '장소', '일본어 이름', '종류', '이동', '이동(분)', '거리(km)', '메뉴', '메모', '예약', '2인 비용(엔)', '위도', '경도']]; days.forEach((d, i) => sims[i].rows.forEach(r => o.push([lab(d), hm(r.st), hm(r.en), r.s.n, r.s.ja || '', KIND[r.s.k], MODE[r.leg.mode] || '', r.leg.min, +r.leg.km.toFixed(1), r.s.menu || '', r.s.note || '', r.s.st || '', r.s.yen || 0, r.s.la, r.s.lo]))); return o; };
-  const go = i => { sel = i; open = null; mode = 'plan'; draft = null; extra.clearLayers(); render(); side.scrollTop = 0; try { history.replaceState(null, '', i < 0 ? '#plan' : '#day-' + (i + 1)); } catch { } };
-  const openStop = id => { open = open === id ? null : id; mode = 'plan'; render(false); if (open) { const s = plan[sel]?.find(x => x.id === id); if (s) map.panTo([s.la, s.lo]); $('s-' + id)?.scrollIntoView({ block: 'nearest' }); } };
+  const go = i => { sel = i; open = null; mode = 'plan'; draft = null; extra.clearLayers(); render(); side.scrollTop = 0; side.classList.remove('in'); void side.offsetWidth; side.classList.add('in'); try { history.replaceState(null, '', i < 0 ? '#plan' : '#day-' + (i + 1)); } catch { } };
+  const openStop = id => { open = open === id ? null : id; mode = 'plan'; render(false); if (open) { const s = plan[sel]?.find(x => x.id === id); if (s) { look({ k: 'stay', s }, true); if (innerWidth > 760) act.pic(); } $('s-' + id)?.scrollIntoView({ block: 'nearest' }); } };
   const render = fit => {
-    tabs(); side.innerHTML = mode === 'add' ? addView() : mode === 'draft' ? draftView() : sel < 0 ? overview() : dayView();
-    drawMap(fit); setRange();
+    tabs(); side.innerHTML = (mode === 'plan' ? '<div class="bgp"><p class="bgc"></p></div>' : '') + (mode === 'add' ? addView() : mode === 'draft' ? draftView() : sel < 0 ? overview() : dayView());
+    Look.bg(sel < 0 ? plan.flat() : plan[sel]); drawMap(fit); setRange();
     const b = $('days').querySelector('[aria-pressed=true]'), n = $('days'); if (b) n.scrollLeft = b.offsetLeft - n.offsetLeft - n.clientWidth / 2 + b.clientWidth / 2;
   };
   const wishPins = () => { extra.clearLayers(); D.wish.filter(w => !inPlan(w.id)).forEach(w => L.marker([w.la, w.lo], { icon: pin('+', '', 'w', 24), title: w.n, alt: w.n }).bindTooltip(esc(w.n), { direction: 'top', offset: [0, -12] }).on('click', () => choose({ ...w })).addTo(extra)); };
@@ -235,10 +259,12 @@ const MODE = { car: '차로', walk: '도보', taxi: '택시', bus: '버스' };
   /* ---------- 시작 ---------- */
   const load = async u => { const r = await fetch(u); if (!r.ok) throw u; return r.json(); };
   window.Sched = {
+    stop,
     async start() {
       try {
         const [r, b] = await Promise.all([load('roads.json'), load('base.json')]); $('loadt').textContent = '동선을 계산하는 중입니다'; await new Promise(r => setTimeout(r, 30));
-        E.load(r); baseData = b; calc(); drawBase(); towns.addTo(map); ready = true; $('load').remove(); hooks.render();
+        E.load(r); baseData = b; calc(); drawBase(); towns.addTo(map); ready = true; $('load').remove(); fast = LS.get('fast', 1); $('fast').textContent = fast + '배'; hooks.render(); setTimeout(() => page === 'plan' && !tick && intro(), 50);
+        Wx.load({ days, plan }).then(ok => { if (ok && page === 'plan' && mode === 'plan' && !tick && !open) side.querySelectorAll('.g').length ? hooks.render() : render(false); }).catch(() => { });
       } catch (e) { $('loadt').textContent = '지도 자료를 불러오지 못했습니다. 새로고침해 주세요.'; console.error(e); }
     },
     show(i) { map.invalidateSize({ animate: false, pan: false }); if (i !== undefined && i !== sel) { sel = days[i] ? i : -1; open = null; mode = 'plan'; draft = null; extra.clearLayers(); } render(); },

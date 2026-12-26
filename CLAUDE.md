@@ -33,6 +33,8 @@ GitHub Pages 정적 사이트. `main`이 화면 코드, `data` 브랜치의 `tri
 - 여행 내용은 공개 코드에 적지 않는다.
 - `bk`는 예약 완료 기록(`id, n, amt, cur, at, exp`)이고 `exp`가 지출 id다. `book.js`가 결제 완료 페이지의 금액으로 만든다. 직접 고치지 않는다. 개인정보, 카드 번호, 예약 번호는 넣지 않는다.
 - 편집 키가 없는 기기의 예약 기록은 요청 상자(`trip request` 이슈, 암호화)로 와서 주인 기기가 자동으로 저장한다. 일정 변경은 지금처럼 배포를 거친다.
+- 지도, 재생, 사진(`look.js`), 날씨(`weather.js`), 지구(`globe.js`), 모양(`style.css`)은 trip-maker 저장소의 `docs/`에서 옮겨 온 것이다. 한쪽을 고치면 다른 쪽도 맞춘다. 배경 지도(OpenFreeMap)를 쓸 수 없는 기기에서는 `relief.webp`와 `roads.json`으로 그린다.
+- 사진은 위키백과에 장소 이름을, 날씨는 Open-Meteo에 대략적인 위치와 날짜를 보내 받는다. 받은 것은 `trip-cache`에 여행처럼 잠가서 둔다. 장소 이름을 잠그지 않고 기기에 저장하지 않는다.
 - 화면 파일(js, css)을 고치면 `node tools/stamp.js`로 버전을 바꾼다.
 
 ## app/

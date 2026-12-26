@@ -1,12 +1,15 @@
 /* 공통: 상태, 잠금, 저장, 입력창 */
 const $ = id => document.getElementById(id), hm = Engine.hm, clone = x => JSON.parse(JSON.stringify(x));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const COL = ['#b3261e', '#c25a00', '#8a6d00', '#4b7a12', '#00796b', '#00759e', '#2f56c6', '#6a3fc0', '#a02c93', '#6b4a35'];
+const COL = ['#3a5be0', '#c9305f', '#0a7f76', '#8b45d6', '#b4500f', '#0878a8', '#a62a9c', '#4c7d1f', '#4a5a8c', '#7a5138'];
 const WK = '일월화수목금토', KIND = { food: '맛집', shrine: '신사·절', sight: '경치', culture: '문화', shop: '쇼핑', stay: '숙소', move: '이동' };
 const ST = ['', '예약필요', '예약권장', '전화확인', '예매필요', '예약완료'];
 const lab = d => `${+d.date.slice(5, 7)}/${+d.date.slice(8)} ${WK[d.dow]}`;
 const dur = m => (m = Math.round(m)) >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ' ' + m % 60 + '분' : ''}` : `${m}분`;
 const yen = n => '¥' + Math.round(n || 0).toLocaleString(), won = n => Math.round(n || 0).toLocaleString() + '원';
+const ext = (u, t) => link(u, t), TODAY = () => new Date().toLocaleDateString('sv'), gmap = s => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([s.ja || s.n, s.addr].filter(Boolean).join(' '));
+/* 사진과 날씨를 다시 받지 않게 두는 곳. 장소 이름이 들어가므로 여행처럼 잠가서 이 기기에만 둔다 */
+const LS = (() => { let M = {}, t = 0; return { get: (k, d = null) => M[k] ?? d, set(k, v) { M[k] = v; clearTimeout(t); t = setTimeout(async () => { try { if (key) localStorage.setItem('trip-cache', JSON.stringify(await Store.seal(M, key, salt))); } catch { } }, 1500); }, async load() { try { const b = JSON.parse(localStorage.getItem('trip-cache')); if (b?.salt === salt) M = { ...await Store.open(b, key), ...M }; } catch { } } }; })();
 const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 const link = (u, t) => /^https?:\/\//.test(u || '') ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${t}</a>` : '';
 let D = null, days = [], plan = [], sims = [], undo = [], ready = false;
@@ -76,7 +79,7 @@ const enter = async (k, p) => {
   const t = await Store.open(p.box, k); key = k; salt = p.box.salt; base = t; sha = p.sha; D = clone(t); last = Date.now();
   try { const l = JSON.parse(localStorage.getItem('trip-local')); if (l?.salt === salt) { const o = await Store.open(l, k); D = clone(Store.fold(o.b, o.d, t)); } } catch { }
   try { sessionStorage.setItem('trip-key', JSON.stringify({ salt, k: await Store.exportKey(k) })); } catch { }
-  $('gate').remove(); $('app').hidden = false; calc(); status(); hooks.start(); if (p.badToken) setState('편집 키 확인 필요', true); else if (dirty()) save(); inbox(); if (!me()) askMe(); Book.flush();
+  await LS.load(); $('gate').remove(); Globe.show(null); $('app').hidden = false; calc(); status(); hooks.start(); if (p.badToken) setState('편집 키 확인 필요', true); else if (dirty()) save(); inbox(); if (!me()) askMe(); Book.flush();
 };
 let first = Store.pull(); first.catch(() => { });
 $('gf').onsubmit = async e => {
@@ -85,7 +88,7 @@ $('gf').onsubmit = async e => {
   if (p) try { await enter(await Store.derive($('pw').value, p.box.salt, p.box.it), p); return; } catch (x) { if (!$('gate')) { console.error(x); return; } m.textContent = '비밀번호가 맞지 않습니다.'; $('pw').select(); }
   b.disabled = false; b.textContent = '열기';
 };
-addEventListener('DOMContentLoaded', async () => { // 같은 탭에서 새로고침하면 다시 묻지 않는다
+addEventListener('DOMContentLoaded', async () => { Globe.home('서울'); Globe.show(document.querySelector('#gate .orb')); Globe.to({ n: '시코쿠', la: 33.7, lo: 133.5, sub: '' }, { z: 1.5 }); // 같은 탭에서 새로고침하면 다시 묻지 않는다
   try { const s = JSON.parse(sessionStorage.getItem('trip-key')), p = await first; if (s && s.salt === p.box.salt) return await enter(await Store.importKey(s.k), p); } catch { } $('pw')?.focus();
 });
 

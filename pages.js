@@ -274,7 +274,7 @@ const paint = keep => {
   if (!ready) return; frame(); if (page === 'plan') return;
   const p = $('page'), y = p.scrollTop, a = document.activeElement, sel = a && p.contains(a) ? (a.id ? '#' + CSS.escape(a.id) : ['ck', 'st', 'id', 'a'].filter(k => a.dataset[k] !== undefined).map(k => `[data-${k}="${CSS.escape(a.dataset[k])}"]`).join('')) : '';
   const op = [...p.querySelectorAll('details')].map(d => d.open);
-  p.innerHTML = `<div class="w">${V[page]()}</div>`; if (keep) { p.querySelectorAll('details').forEach((d, i) => { if (op[i] !== undefined) d.open = op[i]; }); p.scrollTop = y; if (sel) p.querySelector(sel)?.focus({ preventScroll: true }); } else p.scrollTop = 0;
+  if (!keep) { p.classList.remove('in'); void p.offsetWidth; p.classList.add('in'); } p.innerHTML = `<div class="cap"><p class="bgc"></p></div><div class="w">${V[page]()}</div>`; Sched.stop(); Look.bg(plan.flat(), Math.max(0, PAGES.findIndex(x => x[0] === page))); if (keep) { p.querySelectorAll('details').forEach((d, i) => { if (op[i] !== undefined) d.open = op[i]; }); p.scrollTop = y; if (sel) p.querySelector(sel)?.focus({ preventScroll: true }); } else p.scrollTop = 0;
 };
 const route = () => {
   const h = location.hash.slice(1), m = h.match(/^day-(\d+)$/); page = m || !V[h] ? 'plan' : h; if (!ready) return;

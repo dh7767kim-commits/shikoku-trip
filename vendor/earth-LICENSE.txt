@@ -1,0 +1,5 @@
+earth-day.webp, earth-day-s.webp, earth-data.jpg, earth-lights.webp
+NASA Earth Observatory / NASA Goddard Space Flight Center imagery (Blue Marble: Next Generation, topography, Black Marble).
+NASA imagery is generally not copyrighted. NASA does not endorse this app.
+Resized and recombined from the copies distributed with the npm package "three-globe" (MIT, (c) Vasco Asturiano).
+icon-192.png, icon-512.png and desktop/build/icon.png are rendered from the same images.
