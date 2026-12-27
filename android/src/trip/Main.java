@@ -34,7 +34,7 @@ import org.json.JSONObject;
 /** 여행 사이트를 그대로 보여 주고, 사이트가 계산한 알림을 휴대폰에 예약한다. */
 public class Main extends Activity {
   static final String HOST = "dh7767kim-commits.github.io", ROOT = "/shikoku-trip/", HOME = "https://" + HOST + ROOT;
-  WebView web; Cache cache; String first = "", token = UUID.randomUUID().toString();
+  WebView web; Cache cache; boolean shown; String first = "", token = UUID.randomUUID().toString();
 
   static boolean ours(Uri u) { return "https".equals(u.getScheme()) && HOST.equals(u.getHost()) && u.getPath() != null && u.getPath().startsWith(ROOT); }
 
@@ -43,7 +43,7 @@ public class Main extends Activity {
   }
 
   void build(String go) {
-    web = new WebView(this); setContentView(web, new ViewGroup.LayoutParams(-1, -1));
+    shown = false; web = new WebView(this); setContentView(web, new ViewGroup.LayoutParams(-1, -1));
     WebSettings s = web.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setUserAgentString(s.getUserAgentString() + " TripApp/1");
     web.addJavascriptInterface(new Bridge(), "TripApp"); web.setWebChromeClient(new WebChromeClient());
     web.setWebViewClient(new WebViewClient() {
@@ -52,7 +52,7 @@ public class Main extends Activity {
       }
       @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return "GET".equals(r.getMethod()) && ours(r.getUrl()) ? cache.get(r.getUrl()) : null; }
       /* 다리는 모든 프레임에 보이므로, 우리 사이트의 본문에만 이번 실행의 열쇠를 건넨다 */
-      @Override public void onPageFinished(WebView v, String u) { if (ours(Uri.parse(u))) v.evaluateJavascript("window.Droid&&Droid.hello('" + token + "')", null); }
+      @Override public void onPageFinished(WebView v, String u) { if (!ours(Uri.parse(u))) return; shown = true; v.evaluateJavascript("window.Droid&&Droid.hello('" + token + "')", null); }
       @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) { if (r.isForMainFrame()) { say("<h2>인터넷에 연결되지 않았습니다</h2><p>처음 한 번은 연결이 필요합니다.</p><p><a href='" + HOME + "'>다시 열기</a></p>"); final WebView w = v; v.postDelayed(new Runnable() { public void run() { if (w == web && !isDestroyed() && !ours(Uri.parse(String.valueOf(w.getUrl())))) w.loadUrl(HOME + first); } }, 4000); } }
       @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { v.destroy(); build(""); return true; }
     });
@@ -70,7 +70,7 @@ public class Main extends Activity {
     try { startActivity(new Intent("tel".equals(s) ? Intent.ACTION_DIAL : Intent.ACTION_VIEW, u)); } catch (Exception e) { Toast.makeText(this, "열 수 있는 앱이 없습니다", Toast.LENGTH_SHORT).show(); }
   }
 
-  @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); String g = goOf(i); if (!g.isEmpty()) web.evaluateJavascript("location.hash='" + g + "'", null); }
+  @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); String g = goOf(i); if (g.isEmpty()) return; first = g; if (shown) web.evaluateJavascript("location.hash='" + g + "'", null); else web.loadUrl(HOME + g); /* 화면이 뜨기 전이면 그 날로 바로 연다 */ }
   @Override protected void onResume() { super.onResume(); web.onResume(); tell(); }
   @Override protected void onPause() { web.onPause(); super.onPause(); }
   @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
