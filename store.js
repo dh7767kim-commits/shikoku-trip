@@ -86,7 +86,11 @@
   S.token = () => { try { return localStorage.getItem('trip-token') || ''; } catch { return ''; } };
   S.setToken = t => { try { t ? localStorage.setItem('trip-token', t) : localStorage.removeItem('trip-token'); } catch { } };
   const head = t => ({ Accept: 'application/vnd.github+json', ...(t ? { Authorization: 'Bearer ' + t } : {}) });
-  S.pull = async () => {
+  /* 마지막으로 받은 잠긴 데이터를 기기에 두어, 인터넷이 끊겨도 비밀번호로 열 수 있게 한다 */
+  const hold = box => { try { localStorage.setItem('trip-box', JSON.stringify(box)); } catch { } };
+  S.first = async () => { try { return await S.pull(); } catch (e) { let b = null; try { b = JSON.parse(localStorage.getItem('trip-box')); } catch { } if (b?.data) return { box: b, sha: null, off: true }; throw e; } };
+  S.pull = async () => { const p = await pull(); hold(p.box); return p; };
+  const pull = async () => {
     try {
       const r = await fetch(api(`/contents/${FILE}?ref=${BR}`), { headers: head(S.token()), cache: 'no-store' });
       if (r.ok) { const j = await r.json(); return { box: JSON.parse(td.decode(un(j.content.replace(/\s/g, '')))), sha: j.sha }; }
@@ -98,7 +102,7 @@
   };
   S.push = async (box, sha) => {
     const r = await fetch(api('/contents/' + FILE), { method: 'PUT', headers: head(S.token()), body: JSON.stringify({ message: '여행 데이터 저장', content: b64(te.encode(JSON.stringify(box))), branch: BR, ...(sha ? { sha } : {}) }) });
-    if (r.ok) return (await r.json()).content.sha; const e = Error('저장 실패 ' + r.status); e.status = r.status; throw e;
+    if (r.ok) { hold(box); return (await r.json()).content.sha; } const e = Error('저장 실패 ' + r.status); e.status = r.status; throw e;
   };
   /* Claude 세션이 data 브랜치에 쓸 수 없을 때 claude/ 브랜치에 남긴 암호화된 제안을 찾는다 */
   const seen = new Set();

@@ -38,5 +38,10 @@ GitHub Pages 정적 사이트. `main`이 화면 코드, `data` 브랜치의 `tri
 - 사진은 위키백과에 장소 이름을, 날씨는 Open-Meteo에 대략적인 위치와 날짜를 보내 받는다. 받은 것은 `trip-cache`에 여행처럼 잠가서 둔다. 장소 이름을 잠그지 않고 기기에 저장하지 않는다.
 - 화면 파일(js, css)을 고치면 `node tools/stamp.js`로 버전을 바꾼다.
 
+## 안드로이드 앱
+- `android/`는 사이트를 그대로 보여 주는 앱이고 `shikoku-trip.apk`가 배포 파일이다. 알림 목록은 `droid.js`가 일정으로 계산해 앱에 넘기고, 앱(`Alarm.java`)은 다음 알림 하나씩 정확한 시각에 예약한다. 화면을 고치면 앱에도 바로 반영되므로 앱은 `android/`를 바꿨을 때만 다시 만든다.
+- 다시 만들 때는 `versionCode`를 올리고 `android/build.sh`를 쓴다. 같은 서명 키가 있어야 덮어 설치된다. 서명 키와 비밀번호는 사용자가 보관하며 저장소에 넣지 않는다. 키가 없으면 사용자에게 요청한다.
+- `.github/workflows/android.yml`이 에뮬레이터에서 앱을 시험하고 결과를 `ci-android` 브랜치에 남긴다.
+
 ## app/
 여행 지도 만들기 앱은 `dh7767kim-commits/trip-maker` 저장소로 옮겼다. `app/`은 예전 주소로 온 사람을 새 주소로 보내기만 한다.

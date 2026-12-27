@@ -281,5 +281,5 @@ const route = () => {
   if (page === 'plan') { frame(); Sched.show(m ? m[1] - 1 : h === 'plan' ? -1 : undefined); } else paint();
 };
 hooks.render = () => { if (!ready) return; if (page === 'plan') { frame(); Sched.render(); } else paint(true); };
-hooks.start = async () => { frame(); await Sched.start(); route(); };
+hooks.start = async () => { frame(); await Sched.start(); route(); if (me()) Droid.ready(); };
 addEventListener('hashchange', route);

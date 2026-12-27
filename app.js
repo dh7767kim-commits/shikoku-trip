@@ -14,7 +14,7 @@ const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(
 const link = (u, t) => /^https?:\/\//.test(u || '') ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${t}</a>` : '';
 let D = null, days = [], plan = [], sims = [], undo = [], ready = false;
 const hooks = { render() { } };
-const calc = () => { days = Resolve.days(D); plan = Resolve.plan(D); if (Engine.edges) sims = days.map((d, i) => Engine.sim(d, plan[i])); };
+const calc = () => { days = Resolve.days(D); plan = Resolve.plan(D); if (Engine.edges) sims = days.map((d, i) => Engine.sim(d, plan[i])); if (typeof Droid !== 'undefined') Droid.sync(); };
 /* 모든 수정은 여기를 지난다. 되돌리기, 저장, 화면 갱신을 한 번에 한다. */
 const edit = (fn, t) => { const was = { plan: D.plan.map(p => [...p]) }; undo.push(JSON.stringify(D)); if (undo.length > 40) undo.shift(); fn(D); Store.mark(was, D, Date.now()); calc(); save(); hooks.render(); if (t) toast(t, true); };
 const doUndo = () => { if (!undo.length) return; const rv = D.rev || []; D = JSON.parse(undo.pop()); const kp = new Set((D.rev || []).map(v => v.id)); if (rv.some(v => !kp.has(v.id))) D.rev = rv.map(v => kp.has(v.id) ? v : { ...v, back: Date.now() }); /* 배포를 되돌려도 이력은 남긴다 */ $('toast').hidden = true; calc(); save(); hooks.render(); };
@@ -79,12 +79,12 @@ const enter = async (k, p) => {
   const t = await Store.open(p.box, k); key = k; salt = p.box.salt; base = t; sha = p.sha; D = clone(t); last = Date.now();
   try { const l = JSON.parse(localStorage.getItem('trip-local')); if (l?.salt === salt) { const o = await Store.open(l, k); D = clone(Store.fold(o.b, o.d, t)); } } catch { }
   try { sessionStorage.setItem('trip-key', JSON.stringify({ salt, k: await Store.exportKey(k) })); } catch { }
-  await LS.load(); $('gate').remove(); Globe.show(null); $('app').hidden = false; calc(); status(); hooks.start(); if (p.badToken) setState('편집 키 확인 필요', true); else if (dirty()) save(); inbox(); if (!me()) askMe(); Book.flush();
+  await LS.load(); $('gate').remove(); Globe.show(null); $('app').hidden = false; calc(); status(); hooks.start(); if (p.off) toast('인터넷이 끊겨 마지막으로 받은 일정을 보여 드립니다.'); if (p.badToken) setState('편집 키 확인 필요', true); else if (dirty()) save(); inbox(); if (!me()) askMe(); Book.flush();
 };
-let first = Store.pull(); first.catch(() => { });
+let first = Store.first(); first.catch(() => { });
 $('gf').onsubmit = async e => {
   e.preventDefault(); const b = $('gb'), m = $('gm'); b.disabled = true; m.textContent = ''; b.textContent = '확인 중';
-  let p; try { p = await first; } catch { first = Store.pull(); first.catch(() => { }); m.textContent = '데이터를 불러오지 못했습니다. 연결을 확인하고 다시 눌러 주세요.'; }
+  let p; try { p = await first; } catch { first = Store.first(); first.catch(() => { }); m.textContent = '데이터를 불러오지 못했습니다. 연결을 확인하고 다시 눌러 주세요.'; }
   if (p) try { await enter(await Store.derive($('pw').value, p.box.salt, p.box.it), p); return; } catch (x) { if (!$('gate')) { console.error(x); return; } m.textContent = '비밀번호가 맞지 않습니다.'; $('pw').select(); }
   b.disabled = false; b.textContent = '열기';
 };
@@ -120,7 +120,7 @@ dlg.addEventListener('close', () => { onOk = onDel = null; });
 const ccOk = u => /^https:\/\/claude\.ai\/code\/session_\w+$/.test(u || '');
 const act = {
   undo: doUndo, fno: () => dlg.close(), fdel: () => { const f = onDel; dlg.close(); f?.(); },
-  me: b => { setMe(b.dataset.id); dlg.close(); },
+  me: b => { setMe(b.dataset.id); dlg.close(); setTimeout(Droid.ready, 300); },
   settings() {
     const has = !!Store.token(); if (has && dirty() && !/확인 필요/.test(state)) { publish(); }
     dlg.innerHTML = `<form method="dialog"><h2>저장 설정</h2><p>${has ? '이 기기에 편집 키가 있습니다. 바꾸면 몇 초 뒤 모두에게 저장됩니다.' : '지금 바꾼 내용은 이 기기에만 남습니다. 편집 키는 배포를 맡은 사람의 기기에만 넣습니다.'}</p>

@@ -217,3 +217,5 @@ button,#nav a{transition:background .15s,transform .1s}
 .dc{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;color:var(--ok);font-weight:600}.dc .x{color:var(--bad)}.ab{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-top:2px}.ab a{font-size:14px}
 .eh{margin:22px 0 2px;font-size:17px}.em{display:grid;grid-template-columns:74px minmax(0,1fr);gap:8px;width:100%;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;background:none;font-weight:400;padding:9px 0 9px 8px;box-shadow:inset 3px 0 var(--c);white-space:normal}.em:hover{background:var(--soft)}.em small{display:block;color:var(--sub);font-size:13px;font-weight:400}.em b{font-weight:600}.eu{padding-left:18px;margin:6px 0}.eu li{margin:5px 0}
 .edit:has(.als){margin-left:0}
+/* 앱과 알림 */
+a.btn{display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;border-radius:10px;text-decoration:none;font-weight:700}a.btn.pri{background:var(--acc);color:var(--acci)}#noti{font-size:14px;color:var(--sub);flex:none}form[data-droid] .ff{margin:12px 0}
