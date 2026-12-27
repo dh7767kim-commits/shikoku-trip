@@ -26,7 +26,7 @@ const notes = () => sh('shell dumpsys notification --noredact', 1);
   sh('shell input keyevent WAKEUP'); sh('shell wm dismiss-keyguard', 1); sh('shell cmd statusbar expand-notifications'); await wait(3); shot('shade'); let hit = '';
   /* 묶여 있으면 첫 번은 펼쳐지기만 한다 */
   for (let i = 0; i < 3 && hit !== '#book'; i++) {
-    sh('shell uiautomator dump /sdcard/u.xml', 1); const m = sh('shell cat /sdcard/u.xml', 1).match(/text="ALARM-TWO[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/); if (!m) { say('not in shade', i); break; }
+    sh('shell uiautomator dump /sdcard/u.xml', 1); if (!i && api >= 36) { const g = sh('shell cat /sdcard/u.xml', 1).match(/text="ALARM-TWO[^"]*"[^>]*bounds="\[(\d+),(\d+)\]/); if (g) { sh(`shell input swipe ${+g[1] + 200} ${g[2]} ${+g[1] + 200} ${+g[2] + 700} 600`); await wait(3); shot('open'); sh('shell uiautomator dump /sdcard/u.xml', 1); } } const m = sh('shell cat /sdcard/u.xml', 1).match(/text="ALARM-TWO[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/); if (!m) { say('not in shade', i); break; }
     sh(`shell input tap ${(+m[1] + +m[3]) >> 1} ${(+m[2] + +m[4]) >> 1}`); await wait(7); if (!sh('shell dumpsys activity activities | grep -i ResumedActivity', 1).includes(P)) continue; p = await page(); hit = await until(async () => (await p.js('location.hash')) === '#book' && '#book', 15) || 'wrong ' + await p.js('location.href'); p.close();
   }
   shot('tapped'); ok('tap opens that page', hit === '#book', hit);

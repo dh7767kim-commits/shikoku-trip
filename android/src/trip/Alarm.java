@@ -64,7 +64,7 @@ public class Alarm extends BroadcastReceiver {
     Intent i = new Intent(c, Main.class).putExtra("go", go).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
     PendingIntent p = PendingIntent.getActivity(c, id, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     Notification n = new Notification.Builder(c, kind).setSmallIcon(R.drawable.pin).setColor(0xFF1F4E79).setContentTitle(title).setContentText(text.replace('\n', ' '))
-      .setStyle(new Notification.BigTextStyle().bigText(text)).setContentIntent(p).setAutoCancel(true).setShowWhen(true).build();
+      .setStyle(new Notification.BigTextStyle().bigText(text)).setContentIntent(p).setAutoCancel(true).setShowWhen(true).setTimeoutAfter("move".equals(kind) ? 3600000L : "meal".equals(kind) ? 3 * 3600000L : 14 * 3600000L).build(); // 지난 알림은 저절로 사라진다
     c.getSystemService(NotificationManager.class).notify(id, n);
   }
 
