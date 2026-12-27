@@ -1,0 +1,20 @@
+ok   install 
+FAIL site opens 
+ok   bridge refuses without key 
+FAIL key handed to page 
+state 
+FAIL notifications on 
+FAIL exact alarms 
+FAIL test notification 
+FAIL clipboard 
+FAIL schedule 
+FAIL alarm is set 
+process after kill: none
+FAIL first alarm while closed and dozing 
+ok   second not early 
+FAIL second alarm 
+ok   far alarm waits 
+FAIL notification visible in shade 
+FAIL opens offline 
+ok   no crash 
+12 failed
