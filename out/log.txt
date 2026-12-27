@@ -1,0 +1,20 @@
+ok   install 
+ok   site opens 
+ok   bridge refuses without key 
+ok   key handed to page 
+state {"on":true,"exact":true,"free":false,"next":0,"count":0}
+ok   notifications on 
+ok   exact alarms 
+ok   test notification 
+ok   clipboard 
+ok   schedule 
+ok   alarm is set 
+process after kill: none
+ok   first alarm while closed and dozing 
+ok   second not early 
+ok   second alarm 
+ok   far alarm waits 
+ok   tap opens that page #book
+ok   opens offline 
+ok   no crash 
+all passed
