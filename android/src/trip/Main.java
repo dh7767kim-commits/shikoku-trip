@@ -34,7 +34,7 @@ import org.json.JSONObject;
 /** 여행 사이트를 그대로 보여 주고, 사이트가 계산한 알림을 휴대폰에 예약한다. */
 public class Main extends Activity {
   static final String HOST = "dh7767kim-commits.github.io", ROOT = "/shikoku-trip/", HOME = "https://" + HOST + ROOT;
-  WebView web; Cache cache; String token = UUID.randomUUID().toString();
+  WebView web; Cache cache; String first = "", token = UUID.randomUUID().toString();
 
   static boolean ours(Uri u) { return "https".equals(u.getScheme()) && HOST.equals(u.getHost()) && u.getPath() != null && u.getPath().startsWith(ROOT); }
 
@@ -53,11 +53,15 @@ public class Main extends Activity {
       @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return "GET".equals(r.getMethod()) && ours(r.getUrl()) ? cache.get(r.getUrl()) : null; }
       /* 다리는 모든 프레임에 보이므로, 우리 사이트의 본문에만 이번 실행의 열쇠를 건넨다 */
       @Override public void onPageFinished(WebView v, String u) { if (ours(Uri.parse(u))) v.evaluateJavascript("window.Droid&&Droid.hello('" + token + "')", null); }
-      @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) { if (r.isForMainFrame()) v.loadDataWithBaseURL(null, "<meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><body style='font:17px sans-serif;padding:32px'><h2>인터넷에 연결되지 않았습니다</h2><p>처음 한 번은 연결이 필요합니다.</p><p><a href='" + HOME + "'>다시 열기</a></p>", "text/html", "utf-8", null); }
+      @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) { if (r.isForMainFrame()) { say("<h2>인터넷에 연결되지 않았습니다</h2><p>처음 한 번은 연결이 필요합니다.</p><p><a href='" + HOME + "'>다시 열기</a></p>"); final WebView w = v; v.postDelayed(new Runnable() { public void run() { if (w == web && !isDestroyed() && !ours(Uri.parse(String.valueOf(w.getUrl())))) w.loadUrl(HOME + first); } }, 4000); } }
       @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { v.destroy(); build(""); return true; }
     });
-    web.loadUrl(HOME + go);
+    first = go; int ver = 999; try { ver = Integer.parseInt(WebView.getCurrentWebViewPackage().versionName.split("\\.")[0]); } catch (Exception e) { }
+    if (ver < 111) say("<h2>휴대폰의 웹 화면이 오래되었습니다</h2><p>Play 스토어에서 Android System WebView를 업데이트한 뒤 앱을 다시 열어 주세요.</p><p><a href='https://play.google.com/store/apps/details?id=com.google.android.webview'>업데이트하러 가기</a></p>");
+    else web.loadUrl(HOME + go);
   }
+
+  void say(String html) { web.loadDataWithBaseURL(null, "<meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><body style='font:17px sans-serif;padding:32px'>" + html, "text/html", "utf-8", null); }
 
   static String goOf(Intent i) { String g = i == null ? null : i.getStringExtra("go"); return g != null && g.matches("#[a-z0-9-]{1,20}") ? g : ""; }
 
