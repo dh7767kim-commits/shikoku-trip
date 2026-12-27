@@ -18,7 +18,8 @@
       const out = p.map(s => {
         const r = raw.get(s.id); if (!r || !(r.slot || r.swap)) return s;
         if (r.slot) return { ...r, d: s.d, note: s.note };
-        const k = key(D, r.swap), o = r.v[k], n = { ...o }; ['n', 'ja', 'd', 'at', 'by', 'open', 'close', 'off', 'menu', 'note', 'yen', 'st'].forEach(f => { if (f === 'ja' && !o.ja) return; if (s[f] !== undefined || o[f] !== undefined) n[f] = s[f]; });
+        const k = key(D, r.swap), o = r.v[k], n = { ...o }, here = o.la == null && s.la === X.hotel(D, r.swap)?.la; // 숙소에서 먹는 끼니는 위치를 적지 않는다
+        ['n', 'ja', 'la', 'lo', 'd', 'at', 'by', 'open', 'close', 'off', 'menu', 'note', 'yen', 'st', 'dates', 'shut', 'min', 'pool', 'alts', 'oid', 'ky', 'tb', 'tn', 'gg', 'gn', 'uniq'].forEach(f => { if (here && ['ja', 'la', 'lo'].includes(f) && o[f] == null) return; if (f === 'ja' && !o.ja && here) return; if (s[f] !== undefined) n[f] = s[f]; else delete n[f]; });
         return { ...r, v: { ...r.v, [k]: n } };
       });
       D.plan[i].forEach((r, j) => { if (r.swap && !X.stop(D, r)) out.splice(Math.min(j, out.length), 0, r); });

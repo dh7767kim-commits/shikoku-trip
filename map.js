@@ -132,7 +132,7 @@ const MODE = { car: '차로', walk: '도보', taxi: '택시', bus: '버스' };
     <div class="axis"><span>6시</span><span>10시</span><span>14시</span><span>18시</span><span>23시</span></div>` + days.map((d, i) => {
       let pe = d.start; const b = sims[i].rows.map(r => { const o = (r.leg.mode === 'car' ? `<i class="d" style="left:${X(pe)}%;width:${X(r.arr) - X(pe)}%"></i>` : '') + `<i style="left:${X(r.st)}%;width:calc(${X(r.en) - X(r.st)}% - 1px)"></i>`; pe = r.en; return o; }).join('') + (sims[i].last.mode === 'car' ? `<i class="d" style="left:${X(pe)}%;width:${X(sims[i].end) - X(pe)}%"></i>` : '');
       return `<button class="g" data-day="${i}" style="--c:${COL[i]}"><b>${lab(d)} ${esc(d.t)}<span>${Math.round(sims[i].km)}km</span></b><div class="track" aria-hidden="true">${b}</div><div class="sub">${plan[i].filter(s => !['stay', 'move'].includes(s.k)).map(s => esc(s.n) + (isNew(s) ? NEW : '')).join(' → ')}${i < 9 ? `<br>숙박: ${esc(d.to.n)}` : ''}</div>${wx(i)}${sims[i].ok ? '' : '<span class="err">시간이 맞지 않는 곳이 있습니다</span>'}</button>`;
-    }).join('') + `<p class="sub" style="margin-top:12px">진한 막대는 머무는 시간, 얇은 막대는 운전입니다.</p><div class="bar"><button data-a="copy">표로 복사</button><button data-a="undo" ${undo.length ? '' : 'disabled'}>되돌리기</button></div>
+    }).join('') + Eat.table() + `<p class="sub" style="margin-top:12px">진한 막대는 머무는 시간, 얇은 막대는 운전입니다.</p><div class="bar"><button data-a="copy">표로 복사</button><button data-a="undo" ${undo.length ? '' : 'disabled'}>되돌리기</button></div>
     <p class="sub">운전시간은 실제 도로망에 평균속도를 적용한 추정치입니다. 주차 5분과 90분마다 휴식 10분을 더했습니다. 눈길에서는 더 걸립니다.</p>`;
   };
   const gm = (a, b, w) => `https://www.google.com/maps/dir/?api=1&origin=${a.la},${a.lo}&destination=${b.la},${b.lo}&travelmode=${w ? 'walking' : 'driving'}`;
@@ -142,13 +142,13 @@ const MODE = { car: '차로', walk: '도보', taxi: '택시', bus: '버스' };
     return addBtn + `<div class="head" style="--c:${COL[sel]}"><h2>${esc(d.t)}</h2><p class="sub">${lab(d)}. ${Math.round(sm.km)}km, 운전 ${dur(sm.drive)}${sel < 9 ? `. 숙박 ${esc(d.to.n)}` : ''}</p>${wx(sel)}</div>
     ${sm.bad.filter(b => b.id === '_end').map(b => `<p class="warn">${esc(b.m)}</p>`).join('')}<ol style="--c:${COL[sel]}">` + sm.rows.map((r, j) => {
       const s = r.s, bad = sm.bad.filter(b => b.id === s.id), h = legTxt(r.leg, prev, s); prev = s;
-      return h + `<li><button class="stop" id="s-${esc(s.id)}" data-stop="${esc(s.id)}" aria-expanded="${open === s.id}"><time>${hm(r.st)}<small>${hm(r.en)}</small></time><span class="no">${j + 1}</span><span><strong>${esc(s.n)}</strong>${isNew(s) ? NEW : ''}${s.st ? `<span class="tag">${esc(s.st)}</span>` : ''}${s.nt ? `<span class="tag u">${when(s.nt)}</span>` : s.user ? '<span class="tag u">추가함</span>' : ''}<br><span class="sub">${esc([s.menu, s.note].filter(Boolean).join('. ') || KIND[s.k])}</span>${r.cut >= 10 ? `<br><span class="err">닫는 시각 때문에 ${dur(r.cut)} 짧아짐</span>` : ''}${bad.map(b => `<br><span class="err">${esc(b.m)}</span>`).join('')}</span></button>${open === s.id ? editor(s, j) : ''}</li>`;
+      return h + `<li><button class="stop" id="s-${esc(s.id)}" data-stop="${esc(s.id)}" aria-expanded="${open === s.id}"><time>${hm(r.st)}<small>${hm(r.en)}</small></time><span class="no">${j + 1}</span><span><strong>${esc(s.n)}</strong>${isNew(s) ? NEW : ''}${Eat.tag(s)}${s.st ? `<span class="tag">${esc(s.st)}</span>` : ''}${s.nt ? `<span class="tag u">${when(s.nt)}</span>` : s.user ? '<span class="tag u">추가함</span>' : ''}<br><span class="sub">${esc([s.menu, s.note].filter(Boolean).join('. ') || KIND[s.k])}</span>${s.tb || s.gg ? Eat.score(s) : ''}${r.cut >= 10 ? `<br><span class="err">닫는 시각 때문에 ${dur(r.cut)} 짧아짐</span>` : ''}${bad.map(b => `<br><span class="err">${esc(b.m)}</span>`).join('')}</span></button>${open === s.id ? editor(s, j) : ''}</li>`;
     }).join('') + legTxt(sm.last, prev, d.to) + (sm.last.mode !== 'stay' ? `<li class="stop"><time>${hm(sm.end)}</time><span class="no">★</span><strong>${esc(d.to.n)}</strong></li>` : '') + `</ol><div class="bar"><button data-a="order">이날 순서 최적화</button><button data-a="reqadd" data-id="${sel}">이날 수정 요청</button><button data-a="undo" ${undo.length ? '' : 'disabled'}>되돌리기</button></div>`;
   };
   const editor = (s, j) => `<div class="edit"><p class="sub">${esc(s.ja || '')}${s.yen ? `, 2인 약 ¥${s.yen.toLocaleString()}` : ''}</p><label>머무는 시간(분)<input id="dur" type="number" min="5" max="600" step="5" value="${s.d}"></label>
     <div class="bar" style="margin:0"><button data-a="pic">사진·평점·로드뷰</button><button data-a="up" ${j ? '' : 'disabled'}>앞으로</button><button data-a="down" ${j < plan[sel].length - 1 ? '' : 'disabled'}>뒤로</button>${s.fix ? '' : '<button data-a="move">다른 날 찾기</button><button data-a="del">빼기</button>'}</div>
     <button data-a="sinfo">이름·시간·메모·비용 고치기</button>
-    <a class="sub" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.ja || s.la + ',' + s.lo)}" target="_blank" rel="noopener">구글 지도에서 보기</a></div>`;
+    <a class="sub" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.ja || s.la + ',' + s.lo)}" target="_blank" rel="noopener">구글 지도에서 보기</a>${Eat.view(s)}</div>`;
 
   /* ---------- 장소 추가 ---------- */
   const norm = s => s.normalize('NFKC').toLowerCase().replace(/[\s·・]/g, '');
@@ -231,6 +231,7 @@ const MODE = { car: '차로', walk: '도보', taxi: '택시', bus: '버스' };
     up: () => shift(-1), down: () => shift(1),
     del() { const s = plan[sel].find(x => x.id === open); commit(() => { plan[sel] = plan[sel].filter(x => x !== s); open = null; }, `${s.n}을(를) 뺐습니다.`); },
     move() { const s = plan[sel].find(x => x.id === open), i = sel; commit(() => { plan[i] = plan[i].filter(x => x !== s); open = null; }); choose({ ...s, user: s.user, nt: s.nt || 0 }); toast(`${s.n}을(를) 뺐습니다. 새 자리를 골라 주세요.`, true); },
+    eat: b => Eat.choose(b),
     sinfo() { const s = plan[sel].find(x => x.id === open); stopForm(sel, s); }
   });
   const shift = v => { const i = plan[sel].findIndex(x => x.id === open), j = i + v; if (j < 0 || j >= plan[sel].length) return; commit(() => { const p = plan[sel] = [...plan[sel]];[p[i], p[j]] = [p[j], p[i]]; }); };
@@ -244,7 +245,7 @@ const MODE = { car: '차로', walk: '도보', taxi: '택시', bus: '버스' };
   };
   document.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || !ready) return; const d = b.dataset;
-    if (d.day) go(+d.day); else if (d.stop) openStop(d.stop); else if (d.res) choose({ ...results[d.res] }); else if (d.put) put(+d.put);
+    if (d.eat) { go(+d.i); openStop(d.eat); $('s-' + d.eat)?.scrollIntoView({ block: 'start' }); } else if (d.day) go(+d.day); else if (d.stop) openStop(d.stop); else if (d.res) choose({ ...results[d.res] }); else if (d.put) put(+d.put);
     else if (d.off) { const w = +d.off, o = draft.off || []; draft.off = o.includes(w) ? o.filter(x => x !== w) : [...o, w]; b.setAttribute('aria-pressed', draft.off.includes(w)); readDraft(); }
   });
   side.addEventListener('input', e => { if (e.target.id === 'q') { q = e.target.value; msg(''); $('rt').textContent = q ? '찾은 곳' : '추천 후보'; $('res').innerHTML = rowsHtml(); } });
