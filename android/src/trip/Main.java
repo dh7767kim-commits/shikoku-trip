@@ -71,7 +71,7 @@ public class Main extends Activity {
   }
 
   @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); String g = goOf(i); if (g.isEmpty()) return; first = g; if (shown) web.evaluateJavascript("location.hash='" + g + "'", null); else web.loadUrl(HOME + g); /* 화면이 뜨기 전이면 그 날로 바로 연다 */ }
-  @Override protected void onResume() { super.onResume(); web.onResume(); tell(); }
+  @Override protected void onResume() { super.onResume(); web.onResume(); Alarm.tidy(this); tell(); }
   @Override protected void onPause() { web.onPause(); super.onPause(); }
   @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
   @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else moveTaskToBack(true); }
@@ -105,7 +105,7 @@ public class Main extends Activity {
       try {
         ContentValues v = new ContentValues(); v.put(MediaStore.MediaColumns.DISPLAY_NAME, name.replaceAll("[^\\w.-]", "_")); v.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
         Uri u = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v); OutputStream o = getContentResolver().openOutputStream(u); o.write(text.getBytes("UTF-8")); o.close();
-        startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "보낼 곳")); return true;
+        startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, u).putExtra(Intent.EXTRA_TITLE, name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "보낼 곳")); return true;
       } catch (Exception e) { return false; }
     }
   }
