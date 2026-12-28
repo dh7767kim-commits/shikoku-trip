@@ -120,7 +120,9 @@ const MODE = { car: '차로', walk: '도보', taxi: '택시', bus: '버스' };
 
   /* ---------- 일정 보기 ---------- */
   const tabs = () => { $('days').innerHTML = `<button data-day="-1" aria-pressed="${sel < 0}">전체<small>${days.length - 1}박 ${days.length}일</small></button>` + days.map((d, i) => `<button data-day="${i}" style="--c:${COL[i]}" aria-pressed="${sel === i}">${lab(d)}<small>${esc(d.area)}</small>${plan[i].some(isNew) ? NEW : ''}</button>`).join(''); };
-  const isNew = s => s.nt && Date.now() - s.nt < 7 * 864e5, NEW = '<span class="new">NEW</span>';
+  /* 새로 들어온 장소의 NEW. 사람마다 따로 세고, 장소를 열어 보면 사라지고, 안 봐도 7일 뒤에는 사라진다 */
+  const fresh = s => s.nt && Date.now() - s.nt < 7 * 864e5, isNew = s => fresh(s) && LS.get('seen' + whoami(), {})[s.id] !== s.nt, NEW = '<span class="new">NEW</span>';
+  const saw = s => { if (s && isNew(s)) LS.set('seen' + whoami(), { ...Object.fromEntries(Object.entries(LS.get('seen' + whoami(), {})).filter(([, t]) => Date.now() - t < 7 * 864e5)), [s.id]: s.nt }); };
   const when = t => { const d = new Date(t + 9 * 36e5).toISOString(); return `${+d.slice(5, 7)}/${+d.slice(8, 10)} ${d.slice(11, 16)} 추가`; };
   const addBtn = '<button id="add" class="pri" data-a="add">가고 싶은 곳 추가하고 자동 배치하기</button>';
   /* 그날 가는 곳의 날씨. 보름 안이면 예보, 더 멀면 지난 5년 같은 때의 기록 */
@@ -212,6 +214,7 @@ const MODE = { car: '차로', walk: '도보', taxi: '택시', bus: '버스' };
   const go = i => { sel = i; open = null; mode = 'plan'; draft = null; extra.clearLayers(); render(); side.scrollTop = 0; side.classList.remove('in'); void side.offsetWidth; side.classList.add('in'); try { history.replaceState(null, '', i < 0 ? '#plan' : '#day-' + (i + 1)); } catch { } };
   const openStop = id => { open = open === id ? null : id; mode = 'plan'; render(false); if (open) { const s = plan[sel]?.find(x => x.id === id); if (s) { look({ k: 'stay', s }, true); if (innerWidth > 760) act.pic(); } $('s-' + id)?.scrollIntoView({ block: 'nearest' }); } };
   const render = fit => {
+    if (open) saw(plan[sel]?.find(x => x.id === open));
     tabs(); side.innerHTML = (mode === 'plan' ? '<div class="bgp"><p class="bgc"></p></div>' : '') + (mode === 'add' ? addView() : mode === 'draft' ? draftView() : sel < 0 ? overview() : dayView());
     Look.bg(sel < 0 ? plan.flat() : plan[sel]); drawMap(fit); setRange();
     const b = $('days').querySelector('[aria-pressed=true]'), n = $('days'); if (b) n.scrollLeft = b.offsetLeft - n.offsetLeft - n.clientWidth / 2 + b.clientWidth / 2;
